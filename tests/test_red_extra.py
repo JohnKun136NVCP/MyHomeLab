@@ -126,3 +126,32 @@ def test_guest_qr_and_capture_names():
     assert extras.wifi_qr_text("Libre", "") == "WIFI:T:nopass;S:Libre;;"
     assert extras.Capture.path("../../etc/passwd") is None
     assert extras.Capture.path("captura-x.pcap") is None        # no existe
+
+
+def test_authelia_mensaje_legible():
+    from netwatch.sso import authelia_message
+    raw = ("Date: 2026-12-09 11:22:01\nRecipient: { john <john@casa.lan> }\nSubject: Confirm your identity\n"
+           "Body: <html><head><style>p{}</style></head><body><p>Your one-time code is <b>XK7P2Q9M</b></p>"
+           "<a href=\"https://panel.casa.lan/revoke?token=abc\">revoke</a></body></html>\n")
+    m = authelia_message(raw)
+    assert "<code>XK7P2Q9M</code>" in m and "Confirm your identity" in m and "<html>" not in m
+    assert "https://panel.casa.lan/revoke?token=abc" in m and "<john@" not in m
+
+
+def test_vps_no_es_caida_de_internet(tmp_path, monkeypatch):
+    from netwatch import monitor as M
+    cfg = {"network": {"networks": [{"name": "casa", "cidr": "192.168.1.0/24"}]},
+           "infrastructure": {"ping_targets": [{"name": "internet", "host": "1.1.1.1"}, {"name": "vps", "host": "10.77.0.1"}]}}
+    mon = M.Monitor(cfg, DB(tmp_path / "n.db"), tmp_path)
+    monkeypatch.setattr(M.scanner, "ping", lambda ip: 0.01 if ip == "1.1.1.1" else None)
+    mon.ping_all()
+    assert mon.outages.down_since == {}
+
+
+def test_reporte_respeta_mute(monkeypatch):
+    from bot import reports
+    monkeypatch.setattr(reports, "_by", lambda q, k: {"raspberry": 1, "vps": 0})
+    monkeypatch.setattr(reports, "_val", lambda q, d=None: d)
+    reports.MUTED.clear(); reports.MUTED.add("vps")
+    assert "vps" not in reports.nodes_block() and reports.vps_block() == ""
+    reports.MUTED.clear()

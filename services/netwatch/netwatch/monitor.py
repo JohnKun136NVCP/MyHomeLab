@@ -21,6 +21,30 @@ from .db import DB
 log = logging.getLogger("netwatch.monitor")
 
 
+def tcp_alive(ip: str, admin_url: str = "", timeout: float = 2.0) -> float | None:
+    """¿Contesta en algún puerto web? (el de admin_url primero). Devuelve la latencia o None."""
+    import socket
+    from urllib.parse import urlparse
+    ports = []
+    if admin_url:
+        u = urlparse(admin_url)
+        if u.hostname == ip or not u.hostname:
+            ports.append(u.port or (443 if u.scheme == "https" else 80))
+    for p in (80, 443, 8080):
+        if p not in ports:
+            ports.append(p)
+    for p in ports:
+        t0 = time.time()
+        try:
+            with socket.create_connection((ip, p), timeout=timeout):
+                return time.time() - t0
+        except ConnectionRefusedError:
+            return time.time() - t0          # cerró el puerto, pero contestó: está vivo
+        except OSError:
+            continue
+    return None
+
+
 class Monitor:
     def __init__(self, cfg: dict, db: DB, data: Path):
         self.cfg = cfg
@@ -337,6 +361,9 @@ class Monitor:
             if lat is None:                      # un ping perdido en Wi-Fi no es una caída
                 self.stop.wait(1)
                 lat = scanner.ping(ip)
+            if lat is None and ip == i.get("wan_ip"):
+                # Muchos routers (Tenda incluidos) no contestan ping por su WAN: probar su página
+                lat = tcp_alive(ip, i.get("admin_url", ""))
             old = self.infra_status.get(i["name"], {})
             fails = 0 if lat is not None else old.get("fails", 0) + 1
             # «caído» solo tras 2 rondas seguidas sin respuesta y por la misma ruta
@@ -348,7 +375,8 @@ class Monitor:
         for t in self.cfg.get("infrastructure", {}).get("ping_targets", []) or []:
             lat = scanner.ping(t["host"])
             self.target_status[t["name"]] = {"up": lat is not None, "latency": lat, "host": t["host"]}
-            self.outages.update(t["name"], lat is not None)
+            if t.get("outage", t["name"] == "internet"):     # solo internet cuenta como «se fue el internet»
+                self.outages.update(t["name"], lat is not None)
 
     # ------------------------------------------------- nombres de equipos
     def dns_servers(self, network: str) -> list[str]:

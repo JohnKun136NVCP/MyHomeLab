@@ -116,5 +116,39 @@ class Sync:
         self._note_mtime = m
         if first and time.time() - m > 600:       # al arrancar no reenvíes uno viejo
             return
-        body = n.read_text(errors="replace")[-3000:]
-        self.notify("🔐 Authelia (inicio de sesión único) te mandó esto:\n\n" + body.strip(), owner=True)
+        raw = n.read_text(errors="replace")
+        if not raw.strip():                      # Authelia aún está escribiendo: vuelve en la próxima vuelta
+            self._note_mtime = 0.0 if first else m - 0.001
+            return
+        self.notify(authelia_message(raw), owner=True)
+
+
+def authelia_message(raw: str) -> str:
+    """El correo que Authelia deja en notification.txt → mensaje corto y seguro para Telegram.
+
+    Trae HTML y direcciones entre < >: tal cual, Telegram lo rechazaba y llegaba vacío.
+    Se queda con el último correo, el asunto, el código de un solo uso y los enlaces.
+    """
+    import html as _html
+    import re as _re
+    last = raw.split("Date:")[-1] if "Date:" in raw else raw
+    subject = (_re.search(r"^Subject:\s*(.+)$", last, _re.M) or [None, ""])[1].strip()
+    text = _re.sub(r"(?is)<(style|script|head)[^>]*>.*?</\1>", " ", last)
+    links = list(dict.fromkeys(u for u in _re.findall(r"https?://[^\s\"'<>]+", text)
+                               if not _re.search(r"\.(png|svg|css|jpg)(\?|$)|authelia\.com", u)))
+    text = _html.unescape(_re.sub(r"<[^>]+>", " ", text))
+    text = _re.sub(r"^(Date|Recipient|Subject):.*$", " ", text, flags=_re.M)
+    text = _re.sub(r"^Body:", " ", text, flags=_re.M)
+    code = _re.search(r"\b([A-Z0-9]{6,10})\b", _re.sub(r"https?://\S+", " ", text))
+    words = " ".join(text.split())
+    out = ["🔐 <b>Authelia</b> (inicio de sesión único)"]
+    if subject:
+        out.append(_html.escape(subject))
+    if code:
+        out.append(f"Código: <code>{_html.escape(code.group(1))}</code>")
+    for u in links[:2]:
+        out.append(_html.escape(u))
+    if not code and not links:
+        out.append(_html.escape(words[:600]) or "(llegó vacío; revisa config/authelia/notification.txt)")
+    out.append("<i>Si no fuiste tú intentando entrar o registrar el 2FA, cambia tu contraseña.</i>")
+    return "\n".join(out)

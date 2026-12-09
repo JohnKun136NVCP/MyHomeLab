@@ -46,8 +46,16 @@ def ago(ts: float | None) -> str:
     return f"hace {int(d // 86400)} días"
 
 
+MUTED: set[str] = set()      # alerts.mute de homelab.yml (./hl mute NOMBRE / ./hl vps --mute)
+
+
+def muted(name: str) -> bool:
+    n = str(name).lower()
+    return any(m in n for m in MUTED)
+
+
 def nodes_block() -> str:
-    up = _by('up{job="node"}', "instance")
+    up = {k: v for k, v in _by('up{job="node"}', "instance").items() if not muted(k)}
     if not up:
         return "🖥 <b>Nodos</b>: Prometheus no responde\n"
     lines = ["🖥 <b>Nodos</b>"]
@@ -68,6 +76,8 @@ def nodes_block() -> str:
 
 
 def vps_block() -> str:
+    if muted("vps"):
+        return ""
     up = _val('up{job="node",instance="vps"}')
     if up is None:
         return "☁ <b>VPS</b>: sin datos (¿está en la VPN y en homelab.yml?)\n"
@@ -101,6 +111,8 @@ def home_block() -> str:
              f"  Internet: {'✅' if inet.get('up') else '❌'}"
              + (f" {inet['latency'] * 1000:.0f} ms" if inet.get("latency") else "")]
     for name, st in s.get("infra", {}).items():
+        if muted(name):
+            continue
         lines.append(f"  {'✅' if st['up'] else '❌'} {esc(name)} ({st['ip']})")
     lines.append(f"  Eventos 24 h: {s['events_24h']} ({s['critical_24h']} críticos)")
     rx = _val(f'sum(increase(node_network_receive_bytes_total{{instance="raspberry",{IFACE}}}[24h]))')
@@ -197,6 +209,13 @@ def alerts_block() -> str:
 
 
 def daily_report(cfg: dict, backups) -> str:
+    try:                                     # releer: ./hl mute aplica sin reiniciar el bot
+        from homelab_common import load_config
+        cfg = load_config() or cfg
+    except Exception:  # noqa: BLE001
+        pass
+    MUTED.clear()
+    MUTED.update(str(m).lower() for m in ((cfg.get("alerts") or {}).get("mute") or []) if str(m).strip())
     return "\n".join([f"📋 <b>Reporte del homelab</b> · {time.strftime('%d/%m/%Y %H:%M')}\n",
                       home_block(), new_devices_block(), services_block(), dns_block(),
                       vps_block(), nodes_block(), alerts_block(),
