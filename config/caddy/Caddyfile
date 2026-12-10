@@ -67,7 +67,7 @@ https://{$HOMELAB_HOST}:443 {
 	}
 
 	# Inicio de sesión del panel (página propia, con «Cerrar sesión»)
-	@public path /login /auth/login /auth/logout /static/* /ca.crt /estado /api/estado
+	@public path /login /auth/login /auth/logout /static/* /ca.crt /estado /api/estado /c/*
 	handle @public {
 		reverse_proxy host.docker.internal:8000
 	}
@@ -87,5 +87,11 @@ https://{$HOMELAB_HOST}:443 {
 
 # Acceso por http: redirige a https
 http://{$HOMELAB_HOST} {
-	redir https://{host}:{$HTTPS_PORT}{uri} permanent
+	# Señuelos (canary tokens): por http, para que avisen aunque el equipo no confíe en la CA
+	handle /c/* {
+		reverse_proxy host.docker.internal:8000
+	}
+	handle {
+		redir https://{host}:{$HTTPS_PORT}{uri} permanent
+	}
 }

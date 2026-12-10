@@ -137,6 +137,26 @@ class AdGuard:
         except (urllib.error.URLError, OSError) as e:
             return False, f"AdGuard no responde: {e}"
 
+    def queries(self, limit: int = 500) -> list[dict]:
+        """Consultas nuevas desde la última vez: [{client, domain, ips, time}] (más viejas primero)."""
+        if not self.url:
+            return []
+        data = (self._get(f"/control/querylog?limit={limit}") or {}).get("data") or []
+        last = getattr(self, "_q_last", "")
+        out = []
+        for e in data:
+            t = e.get("time", "")
+            if last and t <= last:
+                break
+            ips = [a.get("value", "") for a in (e.get("answer") or []) if a.get("type") in ("A", "AAAA")]
+            out.append({"client": e.get("client", ""), "domain": (e.get("question") or {}).get("name", ""),
+                        "ips": ips, "time": t})
+        if data:
+            self._q_last = max(last, data[0].get("time", ""))
+        if not last:                       # al arrancar no revisamos el historial
+            return []
+        return out[::-1]
+
     FAST = {"upstream_mode": "parallel", "cache_size": 8 * 1024 * 1024, "cache_optimistic": True}
 
     def dns_speed(self) -> dict:

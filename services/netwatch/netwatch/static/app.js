@@ -1626,6 +1626,64 @@ const views = {
     });
   },
 
+  async amenazas() {
+    const [j, c] = await Promise.all([api("/api/threat"), ADMIN ? api("/api/canaries") : Promise.resolve({ canaries: [] })]);
+    const flag = (cc) => cc && cc.length === 2 ? String.fromCodePoint(...[...cc.toUpperCase()].map((x) => 0x1f1a5 + x.charCodeAt(0))) : "🌐";
+    const st = j.status || {};
+    const KIND = { link: "🔗 Enlace", html: "📄 Página .html", docx: "📝 Documento Word", folder: "📁 Carpeta (Windows)", dns: "🔑 Archivo .env (DNS)" };
+    view.innerHTML = `<div class="toolbar"><h2 class="grow">¿Con quién habla cada equipo?</h2>
+        ${ADMIN ? '<button id="thu">🔄 Actualizar listas</button>' : ""}</div>
+      ${j.dns ? "" : '<div class="banner">Necesita AdGuard (perfil dns) con usuario y contraseña: así ve qué pide cada equipo.</div>'}
+      <p class="muted small">Con lo que cada equipo le pregunta al DNS de la Pi: a qué IP y país se conecta, y si está en listas de malware
+        (abuse.ch, FireHOL). Listas: ${j.lists.ips + j.lists.nets} IP/redes, ${j.lists.domains} dominios, ${j.lists.ja3} huellas TLS
+        · GeoIP ${st.geo && st.geo.n ? "✅" : "❌"} ${j.updated ? `· actualizadas ${ago(j.updated)}` : "· aún no se bajan"}.
+        ${Object.entries(st).filter(([, v]) => v.error).map(([k, v]) => `<br>⚠ ${esc(k)}: ${esc(v.error)}`).join("")}</p>
+      <div class="grid2" style="margin-bottom:var(--gap)">
+        <div class="card"><h3>🌎 Países</h3>${j.countries.length ? `<table><tr><th>País</th><th>Equipos</th><th>Conexiones</th></tr>
+          ${j.countries.slice(0, 25).map((x) => `<tr><td>${flag(x.cc)} ${esc(x.name)}</td><td>${x.devices}</td><td>${x.hits}</td></tr>`).join("")}</table>`
+          : '<p class="muted">Todavía nada (se llena conforme navegan).</p>'}
+          <p class="muted small">Los primeros 7 días aprende qué es normal; después avisa cuando un equipo habla por primera vez con otro país.
+            Países que siempre avisan: <span class="mono">threat: {watch_countries: [RU, KP, IR]}</span> en Ajustes → YAML.</p></div>
+        <div class="card"><h3>🔐 Huellas TLS (JA3/JA4)</h3>
+          <p class="small">${j.ids ? "✅ Suricata está activo y se comparan sus conexiones cifradas con las huellas de malware." :
+            "Suricata no está encendido: <span class='mono'>./hl services enable ids</span>."}</p>
+          <p class="muted small">Sin modo puente Suricata solo ve el tráfico de la Pi; con modo puente, el de toda la casa.</p></div></div>
+      <div class="card" style="margin-bottom:var(--gap)"><h3>Conexiones recientes</h3>
+        <table class="small"><tr><th>Equipo</th><th>Destino</th><th>País</th><th>Veces</th><th>Última</th></tr>
+        ${j.talks.slice(0, 200).map((t) => `<tr><td>${esc(t.device)}</td>
+          <td>${t.bad ? "☠️ " : ""}${esc(t.domain || "")}<br><span class="mono muted">${esc(t.ip)}</span>${t.bad ? `<div class="pill bad">${esc(t.bad)}</div>` : ""}</td>
+          <td>${flag(t.cc)} ${esc(t.country || "")}</td><td>${t.hits}</td><td>${ago(t.last)}</td></tr>`).join("")
+          || '<tr><td colspan="5" class="muted">Todavía nada.</td></tr>'}</table></div>
+      ${ADMIN ? `<div class="card"><h3>🪤 Señuelos (canary tokens)</h3>
+        <p class="muted small">Archivos y enlaces trampa: ponlos donde nadie debería entrar (una carpeta compartida, tu escritorio, la USB).
+          Si alguien los abre, te llega un aviso con su IP.</p>
+        <div class="toolbar"><select id="cnk">${Object.entries(KIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
+          <input id="cnn" placeholder="Nombre, ej. Contraseñas 2026"><input id="cno" placeholder="Nota: dónde lo pusiste">
+          <button class="primary" id="cngo">Crear</button></div>
+        <table class="small"><tr><th>Señuelo</th><th>Tipo</th><th>Abierto</th><th></th></tr>
+        ${c.canaries.map((x) => `<tr><td><b>${esc(x.name)}</b><div class="muted">${esc(x.note || "")}</div></td><td>${KIND[x.kind] || x.kind}</td>
+          <td>${x.hits ? `<span class="pill bad">${x.hits} vez(es) · ${ago(x.last)}</span>` : '<span class="pill ok">nunca</span>'}</td>
+          <td><a href="/api/canaries/${x.token}/file"><button>⬇</button></a> <button class="danger" data-cnd="${x.token}">🗑</button></td></tr>`).join("")
+          || '<tr><td colspan="4" class="muted">Ninguno todavía.</td></tr>'}</table>
+        <details class="small"><summary>Cómo funciona cada uno</summary><ul>
+          <li><b>Enlace / página .html:</b> avisa cuando alguien lo abre en el navegador (por la Pi, en tu red).</li>
+          <li><b>Documento Word:</b> avisa al abrirlo si Word carga imágenes (no en «vista protegida», que es lo normal con archivos bajados de internet; copiado de una USB o carpeta sí).</li>
+          <li><b>Carpeta (Windows):</b> descomprímela en una carpeta compartida; con solo abrirla en el Explorador avisa (consulta DNS a la Pi).</li>
+          <li><b>Archivo .env:</b> un nombre de servidor falso; si algún programa o persona lo usa, avisa (consulta DNS a la Pi).</li></ul>
+          Los que avisan por DNS solo funcionan en equipos que usan la Pi como DNS.</details></div>` : ""}`;
+    $("#thu")?.addEventListener("click", async () => { toast((await api("/api/threat/update", { method: "POST" })).msg); });
+    $("#cngo")?.addEventListener("click", async () => {
+      try {
+        const r = await api("/api/canaries", { method: "POST", body: JSON.stringify({ kind: $("#cnk").value, name: $("#cnn").value, note: $("#cno").value }) });
+        location.href = `/api/canaries/${r.token}/file`; setTimeout(route, 800);
+      } catch (e) { toast(e.message); }
+    });
+    view.querySelectorAll("[data-cnd]").forEach((b) => b.onclick = async () => {
+      if (!confirm("¿Borrar este señuelo? Si alguien lo abre después, ya no avisará.")) return;
+      await api(`/api/canaries/${b.dataset.cnd}`, { method: "DELETE" }); route();
+    });
+  },
+
   async acl() {
     const [j, d] = await Promise.all([api("/api/acl"), api("/api/devices")]);
     view.innerHTML = `<h2>Control de acceso (ACL)</h2>
@@ -1715,7 +1773,8 @@ const EV_ICON = { new_device: "🆕", arp_spoof: "🕵", ports_changed: "🚪", 
   quarantine: "🧪", acl: "🔒", honeypot: "🍯", dns_danger: "☣", roam_failed: "📶", login_failed: "🔑",
   login_new_ip: "👤", camera_found: "📷", wol: "⏻", log_cleared: "🧹", vulnerable: "🧬", crowdsec: "🛑", bots: "🤖", bot_down: "🤖", wifi_new: "📡", wifi_twin: "🚨",
   rogue_dhcp: "🛰", infra_ip_changed: "🔀", dns: "⚡", outage: "📉",
-  syslog_alert: "📜", cert_expiring: "🔏", dns_changed: "🌐", capture: "⏺" };
+  syslog_alert: "📜", cert_expiring: "🔏", dns_changed: "🌐", capture: "⏺",
+  threat: "☠️", country: "🌎", ja3: "🔐", canary: "🪤" };
 function evList(evs, actions = false) {
   if (!evs.length) return '<p class="muted">Sin eventos. Todo tranquilo.</p>';
   return evs.map((e) => `<div class="ev${e.fp ? " fp" : ""}"><span>${EV_ICON[e.kind] || "•"}</span>
@@ -1769,9 +1828,9 @@ const TITLES = { inicio: "Inicio", resumen: "Resumen", dispositivos: "Dispositiv
   accesos: "Accesos", eventos: "Eventos", acl: "ACL", vpn: "VPN", sistema: "Sistema", cuentas: "Cuentas",
   ajustes: "Ajustes", cuenta: "Mi cuenta", respaldos: "Mis respaldos", inventario: "Inventario", wifi: "Wi-Fi",
   parental: "Control parental", bots: "Bots", contrasenas: "Contraseñas",
-  internet: "Internet", bitacora: "Bitácora de equipos", captura: "Captura de tráfico", invitados: "Wi-Fi de invitados" };
+  internet: "Internet", bitacora: "Bitácora de equipos", captura: "Captura de tráfico", invitados: "Wi-Fi de invitados", amenazas: "Amenazas y señuelos" };
 const ADMIN_ONLY = ["acl", "vpn", "sistema", "cuentas", "ajustes", "parental", "bots", "contrasenas", "captura"];
-const LOGS_ONLY = ["resumen", "dispositivos", "trafico", "conexiones", "ap", "mapa", "eventos", "inventario", "wifi", "internet", "bitacora", "invitados"];
+const LOGS_ONLY = ["resumen", "dispositivos", "trafico", "conexiones", "ap", "mapa", "eventos", "inventario", "wifi", "internet", "bitacora", "invitados", "amenazas"];
 const setNav = (open) => {
   document.body.classList.toggle("nav-open", open);
   $("#scrim").hidden = !open;

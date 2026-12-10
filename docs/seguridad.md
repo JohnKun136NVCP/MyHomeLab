@@ -230,3 +230,38 @@ AdGuard, difusiones, mDNS); con modo puente, todo. Se guardan las últimas 20.
 - **Domingo**: resumen de seguridad (equipos nuevos, trampa, routers nuevos, CVE, imágenes,
   discos, certificados, caídas). Al momento: `/semanal`.
 - **Día 1**: caídas del internet del mes, para reclamarle al proveedor. Al momento: `/caidas`.
+
+## ¿Con quién habla cada equipo? (panel → Amenazas y señuelos)
+
+Funciona sin modo puente: cada consulta que un equipo le hace al DNS de la Pi (AdGuard) trae
+qué dominio pidió y a qué IP se resolvió. Con eso, una vez al día se bajan listas públicas
+(abuse.ch Feodo, ThreatFox, URLhaus y SSLBL; FireHOL nivel 1) y la base de países de DB-IP, y:
+
+- **IP o dominio de malware** → ☠️ crítico (casi siempre un equipo infectado hablando con su
+  servidor de control).
+- **País nuevo para ese equipo** → 🌎 aviso informativo, después de 7 días aprendiendo lo normal.
+  México y Estados Unidos no avisan (`threat.ignore_countries`).
+- **Países vigilados** → aviso siempre: `threat: {watch_countries: [RU, KP, IR]}`.
+- **Huellas TLS de malware (JA3/JA4)** → 🔐 crítico, con Suricata encendido
+  (`./hl services enable ids`). Sin modo puente solo ve el tráfico de la Pi.
+
+## Señuelos (canary tokens)
+
+Panel → Amenazas y señuelos → «Señuelos». Crea un enlace, una página .html, un documento Word,
+una carpeta de Windows o un archivo .env falso y ponlo donde nadie debería entrar. Si alguien lo
+abre te llega **🪤 Alguien abrió el señuelo «…»** con su IP. Los de carpeta y .env avisan por
+una consulta DNS a la Pi (solo en equipos que la usan como DNS); los demás por http a la Pi.
+
+## Wazuh (SIEM)
+
+```bash
+sudo ./hl wazuh           # revisa RAM/CPU/disco y levanta la pila oficial single-node
+./hl wazuh agent          # comando para instalar el agente en Linux, Windows y Mac
+sudo ./hl wazuh password  # cambia la contraseña de admin (viene admin / SecretPassword)
+./hl wazuh status · sudo ./hl wazuh remove [--purge]
+```
+
+Junta los registros de tus equipos, vigila la integridad de archivos, revisa la configuración
+contra CIS y busca vulnerabilidades en sus programas. Tablero en `https://IP:9443`. Pide 4
+núcleos y 8 GB: lo ideal es la PC del homelab. En la Pi 4 de 8 GB arranca con `--force`, pero
+va justa con todo lo demás.

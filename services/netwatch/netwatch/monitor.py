@@ -116,6 +116,9 @@ class Monitor:
         self.bots = Bots(db)
         self.dhcp = Watch(db, self)
         self._wifi_tracked = time.time() - 540            # primera revisión del aire al minuto
+        from . import threat
+        threat.DIR = Path(data) / "threat"
+        self.intel = threat.Intel(db, cfg, self._name_of_ip)
         from . import extras
         self.outages = extras.Outages(db)
         self.watch = extras.Watch(db, cfg)
@@ -463,6 +466,18 @@ class Monitor:
             ok, self.upstream_msg = self.adguard.set_upstream(self.dns_upstream)
             if not ok:
                 log.warning("DNS de salida: %s", self.upstream_msg)
+        if self.adguard.reachable and getattr(self, "intel", None):
+            try:
+                qs = self.adguard.queries()
+            except Exception as e:  # noqa: BLE001
+                qs = []
+                log.debug("querylog: %s", e)
+            if qs:
+                mac_of = {d["ip"]: d["mac"] for d in self.db.devices() if d.get("ip")}
+                for q in qs:
+                    if q["domain"]:
+                        self.intel.canary_dns(q["client"], q["domain"])
+                    self.intel.check(mac_of.get(q["client"], ""), q["client"], q["domain"], q["ips"])
         for b in dangers:
             dev = next((d for d in self.db.devices() if d["ip"] == b["client"]), None)
             who = f"{dev['display_name']} ({b['client']})" if dev else b["client"]
@@ -494,6 +509,9 @@ class Monitor:
         if (self.cfg.get("watch") or {}) and time.time() - self.watch.last > 6 * 3600:   # certificados y DNS
             self.watch.last = time.time()
             threading.Thread(target=self.watch.run, name="watch", daemon=True).start()
+        if time.time() - self.intel.updated > 86400 and not os.environ.get("PYTEST_CURRENT_TEST"):
+            self.intel.updated = time.time()           # listas de amenazas y GeoIP, una vez al día
+            threading.Thread(target=self.intel.update, args=(True,), name="intel", daemon=True).start()
         if self.bots.all() and time.time() - self._bots_watched > 300:
             self._bots_watched = time.time()
             threading.Thread(target=self.bots.watch, name="bots", daemon=True).start()
@@ -569,6 +587,8 @@ class Monitor:
         eve = Path(os.environ.get("SURICATA_EVE", "/suricata/eve.json"))
         if not eve.exists():
             return
+        if self.intel.ja3:
+            self.intel.read_tls(eve)                   # huellas TLS de malware (JA3/JA4)
         size = eve.stat().st_size
         if size < self._eve_pos:      # rotó el archivo
             self._eve_pos = 0

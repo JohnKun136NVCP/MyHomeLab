@@ -67,6 +67,8 @@ flowchart LR
 | Routers nuevos y Wi-Fi | Red → Wi-Fi: quién reparte IPs y su CIDR, routers/AP nuevos, gemelo malvado, canal óptimo, ⚡ DNS | [redes múltiples](docs/redes-multiples.md) |
 | Internet y estado | Caídas del internet (CSV y reporte mensual), página `/estado` para la familia, QR de invitados | [casa](docs/casa.md) |
 | Syslog, captura, discos | Bitácora de equipos, captura .pcap, SMART, simulacro de restauración, certificados/DNS, resumen semanal | [seguridad](docs/seguridad.md) |
+| Amenazas y señuelos | Con quién habla cada equipo (listas de malware, países), JA3/JA4, canary tokens | [seguridad](docs/seguridad.md) |
+| Wazuh (SIEM) | `sudo ./hl wazuh`: registros, integridad, CIS y vulnerabilidades de tus equipos | [seguridad](docs/seguridad.md#wazuh-siem) |
 | Trampa en la red | `sudo ./hl honeypot`: servicios falsos (OpenCanary); avisa si alguien los toca | [seguridad](docs/seguridad.md#trampa-en-la-red-honeypot) |
 | Actualizar todo | `./hl update --all`: imágenes, panel y bot desde cero, limpieza y escaneo Trivy | [seguridad](docs/seguridad.md#actualizar-todo-y-revisar-vulnerabilidades) |
 | Contraseñas | Panel → Contraseñas: restablecer Grafana, AdGuard, Speedtest, Mealie, Home Assistant… | [seguridad](docs/seguridad.md#contraseñas-de-los-servicios-panel--contraseñas) |

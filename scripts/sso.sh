@@ -237,7 +237,7 @@ https://panel.$DOM:443 {
 	handle /internal/* {
 		respond 404
 	}
-	@public path /setup/* /ca.crt /static/* /estado /api/estado
+	@public path /setup/* /ca.crt /static/* /estado /api/estado /c/*
 	handle @public {
 		reverse_proxy host.docker.internal:8000
 	}

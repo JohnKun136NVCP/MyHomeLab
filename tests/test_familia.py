@@ -333,3 +333,19 @@ def test_rutas_nuevas_de_red(lab):
     assert c == 400
     from netwatch import auth
     assert not auth.allowed("registros", "GET", "/api/capture")
+
+
+def test_amenazas_y_senuelos_web(lab):
+    admin = login(lab, "admin", "adminpw1")
+    c, _, b = req(lab["nw"], "GET", "/api/threat", headers=admin)
+    assert c == 200 and "talks" in json.loads(b)
+    c, _, b = req(lab["nw"], "POST", "/api/canaries", json.dumps({"kind": "html", "name": "Claves"}), admin)
+    tok = json.loads(b)["token"]
+    c, h, b = req(lab["nw"], "GET", f"/api/canaries/{tok}/file", headers=admin)
+    assert c == 200 and f"/c/{tok}.png".encode() in b
+    c, h, b = req(lab["nw"], "GET", f"/c/{tok}.png")                     # sin sesión: el que lo abre
+    assert c == 200 and b.startswith(b"\x89PNG")
+    hits = json.loads(req(lab["nw"], "GET", "/api/canaries", headers=admin)[2])["canaries"][0]["hits"]
+    assert hits == 1
+    from netwatch import auth
+    assert not auth.allowed("registros", "POST", "/api/canaries")

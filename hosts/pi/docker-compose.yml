@@ -185,7 +185,8 @@ services:
         done;
         [ -n "$$args" ] || args="-i eth0";
         echo "Suricata escuchando en:$$args";
-        exec /docker-entrypoint.sh $$args
+        exec /docker-entrypoint.sh $$args --set app-layer.protocols.tls.ja3-fingerprints=yes
+        --set app-layer.protocols.tls.ja4-fingerprints=yes
     volumes:
       - suricata_logs:/var/log/suricata
       - suricata_rules:/var/lib/suricata

@@ -140,6 +140,12 @@ syslog:
   enabled: true
   port: 514
 
+# Con quién habla cada equipo (Amenazas y señuelos)
+threat:
+  watch_countries: []        # avisar siempre, ej. [RU, KP, IR]
+  ignore_countries: [MX, US] # nunca avisar de «país nuevo»
+  new_country_alerts: true
+
 # Mapa de Wi-Fi (Red → Wi-Fi). Si no lo pones, adivina tus redes por los AP a los que está la Pi.
 wifi:
   ssids: []                  # ej. ["Casa", "Casa-Arriba", "Casa-5G"]

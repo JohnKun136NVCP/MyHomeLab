@@ -551,6 +551,11 @@ def build_app(mon: Monitor) -> Starlette:
             tools.append({"name": "Fotos (Immich)", "icon": "📸", "url": url, "group": "Servicios",
                           "desc": "Fotos y videos de los celulares, cada quien su cuenta",
                           "check": url.rstrip("/") + "/api/server/ping"})
+        wport = st.read_env().get("WAZUH_PORT", "9443") or "9443"
+        if check_url(f"https://127.0.0.1:{wport}"):
+            tools.append({"name": "Wazuh (SIEM)", "icon": "🦉", "url": f"https://{host}:{wport}", "group": "Servicios",
+                          "desc": "Registros, integridad de archivos y vulnerabilidades de tus equipos (./hl wazuh)",
+                          "check": f"https://127.0.0.1:{wport}"})
         if check_url("http://127.0.0.1:8085/health"):
             tools.append({"name": "CrowdSec", "icon": "🛑", "url": "#eventos", "group": "Servicios",
                           "desc": "Bloquea en el firewall a quien ataca SSH o el panel (sudo ./hl crowdsec status)",
@@ -1544,6 +1549,66 @@ def build_app(mon: Monitor) -> Starlette:
     async def estado_page(_):
         return HTMLResponse(ESTADO_HTML, headers={"Cache-Control": "no-cache"})
 
+    # ------------------------------------------------ con quién habla cada equipo, señuelos
+    from . import threat as TH
+
+    async def threat_get(request: Request):
+        mac = request.query_params.get("mac", "")
+        devs = {d["mac"]: d.get("display_name") or d["mac"] for d in db.devices()}
+        ip_dev = {d["ip"]: d.get("display_name") for d in db.devices() if d.get("ip")}
+        talks = await asyncio.to_thread(mon.intel.talks, mac)
+        for t in talks:
+            t["device"] = devs.get(t["mac"]) or ip_dev.get(t["mac"]) or t["mac"]
+            t["country"] = TH.COUNTRY.get(t["cc"], t["cc"])
+        return JSONResponse({"status": mon.intel.status, "updated": mon.intel.updated,
+                             "lists": {"ips": len(mon.intel.ips), "nets": len(mon.intel.nets),
+                                       "domains": len(mon.intel.domains), "ja3": len(mon.intel.ja3)},
+                             "countries": mon.intel.countries(), "talks": talks,
+                             "config": mon.intel.conf, "dns": mon.adguard.enabled,
+                             "ids": Path(os.environ.get("SURICATA_EVE", "/suricata/eve.json")).exists()})
+
+    async def threat_update(_):
+        threading.Thread(target=mon.intel.update, args=(True,), name="intel", daemon=True).start()
+        return JSONResponse({"ok": True, "msg": "Bajando listas y GeoIP (1-2 min)…"})
+
+    async def canary_list(_):
+        return JSONResponse({"canaries": mon.intel.canaries()})
+
+    async def canary_new(request: Request):
+        b = await request.json()
+        try:
+            c = mon.intel.canary_new(str(b.get("kind") or "link"), str(b.get("name") or ""), str(b.get("note") or ""))
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, 400)
+        return JSONResponse({"ok": True, **c})
+
+    async def canary_del(request: Request):
+        mon.intel.canary_delete(request.path_params["tok"])
+        return JSONResponse({"ok": True})
+
+    async def canary_download(request: Request):
+        c = next((x for x in mon.intel.canaries() if x["token"] == request.path_params["tok"]), None)
+        if not c:
+            return JSONResponse({"error": "No existe"}, 404)
+        hp = st.read_env().get("HTTP_PORT", "80") or "80"
+        base = f"http://{request.url.hostname}" + ("" if hp == "80" else f":{hp}")   # http: avisa sin la CA
+        name, body, mime = TH.canary_files(c, base, request.url.hostname or "")
+        return Response(body, media_type=mime, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    async def canary_trip(request: Request):
+        """Público: lo abre quien abra el señuelo. Siempre contesta algo inocente."""
+        tok = request.path_params["tok"].split(".")[0]
+        if re.fullmatch(r"[0-9a-f]{16}", tok):
+            src = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or \
+                (request.client.host if request.client else "")
+            ua = request.headers.get("user-agent", "")[:160]
+            await asyncio.to_thread(mon.intel.canary_hit, tok, "Lo abrieron por la web", src,
+                                    f"Navegador/programa: {ua}." if ua else "")
+        if request.path_params["tok"].endswith(".png"):
+            return Response(TH.PIXEL, media_type="image/png", headers={"Cache-Control": "no-store"})
+        return HTMLResponse("<!doctype html><meta charset=utf-8><title>No encontrado</title><p>El documento ya no está disponible.</p>",
+                            404, headers={"Cache-Control": "no-store"})
+
     routes = [
         Route("/", index), Route("/health", health), Route("/metrics", prom_metrics),
         Route("/api/summary", summary), Route("/api/devices", devices),
@@ -1596,6 +1661,10 @@ def build_app(mon: Monitor) -> Starlette:
         Route("/api/capture/file/{name}", capture_file, methods=["GET", "DELETE"]),
         Route("/api/guest", guest_get), Route("/api/guest", guest_save, methods=["POST"]),
         Route("/api/digest", digest_get), Route("/api/estado", estado_api), Route("/estado", estado_page),
+        Route("/api/threat", threat_get), Route("/api/threat/update", threat_update, methods=["POST"]),
+        Route("/api/canaries", canary_list), Route("/api/canaries", canary_new, methods=["POST"]),
+        Route("/api/canaries/{tok}", canary_del, methods=["DELETE"]),
+        Route("/api/canaries/{tok}/file", canary_download), Route("/c/{tok}", canary_trip),
         Route("/api/bots", bots_get), Route("/api/bots/{name}/do/{act}", bot_action, methods=["POST"]),
         Route("/api/bots/{name}/logs", bot_logs), Route("/api/bots/{name}/users", bot_users),
         Route("/api/bots/{name}/users/{uid:int}", bot_user_change, methods=["POST"]),
