@@ -487,7 +487,8 @@ def build_app(mon: Monitor) -> Starlette:
             names = list((fc or {}).get("cameras", {}).keys())
         except RuntimeError as e:
             return JSONResponse({"cameras": [], "error": str(e), "frigate_url": url})
-        return JSONResponse({"cameras": names, "frigate_url": url, "go2rtc_url": c.get("go2rtc_url")})
+        return JSONResponse({"cameras": names, "frigate_url": url, "go2rtc_url": c.get("go2rtc_url"),
+                             "vigia_url": (c.get("vigia_url") or "").rstrip("/")})
 
     async def camera_snapshot(request: Request):
         """Proxy de la última foto (así el navegador no necesita llegar a la PC)."""
@@ -551,6 +552,11 @@ def build_app(mon: Monitor) -> Starlette:
             tools.append({"name": "Fotos (Immich)", "icon": "📸", "url": url, "group": "Servicios",
                           "desc": "Fotos y videos de los celulares, cada quien su cuenta",
                           "check": url.rstrip("/") + "/api/server/ping"})
+        vurl = ((cfg.get("cameras") or {}).get("vigia_url") or "").rstrip("/")
+        if vurl:
+            tools.append({"name": "Vigía (cámaras)", "icon": "👁", "url": vurl + "/", "group": "Servicios",
+                          "desc": "Merodeo, zonas, casa sola, cámara tapada; marca falsas alarmas (./hl vigia)",
+                          "check": vurl + "/health"})
         wport = st.read_env().get("WAZUH_PORT", "9443") or "9443"
         if check_url(f"https://127.0.0.1:{wport}"):
             tools.append({"name": "Wazuh (SIEM)", "icon": "🦉", "url": f"https://{host}:{wport}", "group": "Servicios",

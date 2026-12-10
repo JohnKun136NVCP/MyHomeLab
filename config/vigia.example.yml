@@ -1,0 +1,39 @@
+# Vigía: reglas de seguridad encima de Frigate. Copia a config/vigia.yml y ajusta.
+# Los nombres de cámaras y zonas son los de config/frigate/config.yml (en Frigate las
+# zonas se dibujan en la web: cámara → ⚙ → Zones).
+frigate_url: http://frigate:5000
+
+min_score: 0.65            # ignorar detecciones con menos confianza
+cooldown: 300              # segundos entre avisos iguales de la misma cámara
+keep_days: 30              # fotos de avisos sin marcar se borran después de esto
+
+# El aviso de siempre (persona/auto en la cámara X) si ninguna regla más fuerte saltó
+notify_labels: [person]
+basic_cooldown: 600
+
+# Persona a deshoras (en todas las cámaras salvo las que digan night: false)
+night: {start: "23:00", end: "06:00"}
+
+# Vehículos que regresan: con placa (si Frigate la lee) o muchos que se detienen
+vehicles: {window_min: 60, plate_repeat: 3, stops: 4, min_stop: 20}
+
+cameras:
+  porton:                  # nombre de la cámara en Frigate
+    loiter: 60             # merodeo en toda la cámara: alguien más de 60 s
+    zones:
+      entrada: {loiter: 40}
+      barda: {restricted: true, climb: true}     # nadie debería estar ahí; revisar si trepa
+  patio:
+    zones:
+      azotea: {restricted: true}
+  sala:
+    away: true             # avisar si hay alguien y nadie de la familia está en casa
+    night: false           # dentro de casa de noche es normal
+
+# Silenciar: «regla», «regla:cámara» o «cámara»
+mute: []
+
+# Descripción con IA local (Ollama en la PC). Ej.: qwen2.5vl:7b, gemma3:4b, llava:7b
+ai:
+  ollama_url: ""           # http://ollama:11434
+  model: ""

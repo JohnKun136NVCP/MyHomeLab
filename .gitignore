@@ -1,5 +1,6 @@
 .env
 config/homelab.yml
+config/vigia.yml
 backups/
 frigate-media/
 media/

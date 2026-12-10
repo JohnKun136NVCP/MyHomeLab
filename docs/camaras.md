@@ -56,3 +56,33 @@ ffplay rtsp://USUARIO:CLAVE@192.168.0.20:554/stream2     # o VLC → Abrir ubica
 - PC Intel con gráficos integrados: descomenta `/dev/dri` en `hosts/server/docker-compose.yml`
   y usa el detector OpenVINO (comentado en el config).
 - En la Pi 4 sola: 1–2 cámaras, `fps: 5` y sin grabación continua.
+
+## Vigía: análisis de seguridad con IA
+
+El Vigía corre en la PC junto a Frigate. Frigate dice *qué* ve (persona, auto…) y el Vigía decide si eso **es raro**. Se fija en **comportamientos**, no en cómo se ve la gente: no hay reconocimiento facial de extraños ni nada que clasifique por ropa, edad, género u origen.
+
+| Regla | Qué detecta |
+|---|---|
+| 🚶 Merodeo | Alguien se queda más de N segundos en una zona (`loiter`) |
+| ⛔ Zona prohibida | Persona en la azotea, la barda o el patio de atrás (`restricted: true`) |
+| 🌙 A deshoras | Persona entre `night.start` y `night.end` (se apaga por cámara/zona con `night: false`) |
+| 🏠 Casa sola | Persona y ningún celular de la familia conectado (la Pi le avisa, `presence.devices`) |
+| 🧗 Trepar | Postura con YOLO-pose: brazos arriba y una rodilla a la altura de la cadera (`climb: true`, `--pose`) |
+| 🚗 Vehículo que regresa | La misma placa 3 veces en una hora, o 4 autos que se detienen |
+| 🙈 / ↪️ / 📴 | Cámara tapada, girada o sin imagen |
+
+```bash
+# En la PC
+./hl vigia                 # crea config/vigia.yml, usuario, contraseña y token → http://IP-PC:5080
+./hl vigia --pose          # + postura (tarda en construir, ~1.5 GB)
+./hl vigia --ia            # + descripción con IA local (Ollama, qwen2.5vl:3b; con GPU usa uno de 7b)
+./hl vigia test            # aviso de prueba
+```
+
+1. Dibuja las zonas en Frigate (cámara → ⚙ → *Zones*) y pon los mismos nombres en `config/vigia.yml`.
+2. En la **Pi**: `homelab.yml` → `cameras.vigia_url: http://IP-PC:5080` y `presence.devices: ["Celular de …"]`; en `.env` el mismo `VIGIA_TOKEN`; `./hl restart bot`. Desde ahí los avisos te llegan por Telegram con foto (y ya no el aviso básico de Frigate, para no duplicar).
+3. En la web del Vigía marca cada aviso **✔ Sí era** o **✘ Falsa alarma**. Con *⬇ Dataset* bajas las fotos separadas por veredicto y un `etiquetas.csv`: sirve para ajustar límites o entrenar tu propio modelo más adelante.
+
+Para quitar ruido: sube `min_score`, alarga `loiter`, o silencia en `mute` (`"night:patio"`, `"basic"`, `"sala"`).
+
+**Privacidad.** Apunta las cámaras a tu propiedad (no a la calle ni a casas vecinas), avisa a tu familia y visitas de que hay cámaras, y deja la retención corta (`keep_days`; lo que marques se conserva para el dataset). La IA local no sale de tu red: Ollama corre en tu PC.

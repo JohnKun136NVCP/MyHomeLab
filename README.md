@@ -31,6 +31,7 @@ flowchart LR
 | ACL | Bloquear por MAC siempre o en un horario (ej. 23:00–07:00), cuarentena automática de desconocidos | web → ACL, `/bloquear` |
 | Informe de lo anómalo al bot | Avisos al momento (los no urgentes esperan a que termine el horario de silencio) + reporte diario | `services/bot` |
 | Registro de cámaras | Frigate graba y detecta; el bot te manda foto cuando ve una persona/auto | `hosts/server`, [cámaras](docs/camaras.md) |
+| Vigía (IA de seguridad) | Merodeo, zonas prohibidas, a deshoras, casa sola, trepar, vehículo que regresa, cámara tapada/movida; marcas falsas alarmas y exportas dataset | `./hl vigia` en la PC, [vigía](docs/camaras.md#vigía-análisis-de-seguridad-con-ia) |
 | Bot: respaldos de Windows, Linux, macOS y teléfono, hasta 2 GB | Cada equipo sube su `.7z` cifrado a la Pi; se guarda por dispositivo, se borran los viejos y se te reenvía por tu Bot API local | `clients/`, [respaldos](docs/respaldos.md) |
 | Solo mi ID usa el bot | `TELEGRAM_ALLOWED_IDS`; a cualquier otro se le ignora y a ti te llega aviso | `.env` |
 | Estado y tráfico del VPS en Grafana y reportes | node-exporter del VPS por la VPN; `/vps` y reporte diario | `hosts/vps` |

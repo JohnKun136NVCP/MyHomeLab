@@ -348,3 +348,17 @@ def test_quiet_hours_silent(bot):
     assert not body("Urgente").get("disable_notification")            # caído: con sonido
     del bot.in_quiet_hours
     bot.cfg["anomalies"].pop("quiet_hours")
+
+
+def test_presencia_para_el_vigia(bot, monkeypatch):
+    from bot import reports
+    now = time.time()
+    devs = {"devices": [{"mac": "aa:bb:cc:00:00:01", "display_name": "Celular de mamá", "online": False, "last_seen": now - 300},
+                        {"mac": "aa:bb:cc:00:00:02", "display_name": "Tele", "online": True, "last_seen": now}]}
+    monkeypatch.setattr(reports, "_netwatch", lambda p: devs)
+    monkeypatch.setitem(bot.cfg, "presence", {"devices": ["celular de mamá"], "recent_min": 20})
+    assert bot._home_now() is True
+    devs["devices"][0]["last_seen"] = now - 3600
+    assert bot._home_now() is False
+    monkeypatch.setitem(bot.cfg, "presence", {})
+    assert bot._home_now() is None

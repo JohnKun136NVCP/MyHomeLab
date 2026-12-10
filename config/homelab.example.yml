@@ -123,6 +123,14 @@ cameras:
   go2rtc_url: http://192.168.1.10:1984      # vista en vivo (WebRTC/MSE)
   notify_labels: [person, car]              # el bot avisa con foto cuando detecta esto
   notify_cooldown: 300                      # segundos entre avisos de la misma cámara
+  # vigia_url: http://192.168.1.10:5080     # con el Vigía (./hl vigia en la PC) los avisos
+                                            # vienen de él: merodeo, horario, zonas, cámara tapada…
+
+# ¿Hay alguien de la familia en casa? (para la regla «casa sola» del Vigía)
+# Celulares por nombre, MAC o IP tal como salen en el panel. Con MAC aleatoria, fija la del Wi-Fi de casa.
+presence:
+  devices: []                               # ["Celular de mamá", "aa:bb:cc:dd:ee:ff"]
+  recent_min: 20                            # se cuenta «en casa» si se vio hace menos de esto
 
 # Avisos de «caído» que no quieres recibir (nombre del nodo o peer, o parte de él).
 # ./hl vps --mute lo llena con «vps». Las gráficas siguen igual.

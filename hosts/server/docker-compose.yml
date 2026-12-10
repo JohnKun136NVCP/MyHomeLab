@@ -39,6 +39,42 @@ services:
     # Con iGPU Intel/AMD descomenta para decodificar por hardware:
     # devices: ["/dev/dri:/dev/dri"]
 
+  # --- Vigía: reglas de seguridad sobre Frigate (merodeo, horario, casa sola, zonas,
+  #     cámara tapada/movida, vehículos que regresan, trepar con IA) → http://IP:5080
+  #     ./scripts/vigia.sh   (o --profile vigia).  VIGIA_POSE=1 en .env para la postura.
+  vigia:
+    <<: *common
+    profiles: ["vigia"]
+    build:
+      context: ../../services
+      dockerfile: vigia/Dockerfile
+      args: { POSE: "${VIGIA_POSE:-0}" }
+    ports: ["5080:5080"]
+    environment:
+      TZ: ${TZ:-America/Mexico_City}
+      FRIGATE_URL: http://frigate:5000
+      VIGIA_TOKEN: ${VIGIA_TOKEN:-}
+      VIGIA_USER: ${VIGIA_USER:-admin}
+      VIGIA_PASSWORD: ${VIGIA_PASSWORD:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+    volumes:
+      - ../../config:/config:ro
+      - vigia_data:/data
+
+  # --- IA local para describir lo que ven las cámaras (opcional): --profile ia
+  #     Con tarjeta NVIDIA descomenta «deploy». Modelo: docker exec homelab-server-ollama-1 ollama pull qwen2.5vl:7b
+  ollama:
+    <<: *common
+    profiles: ["ia"]
+    image: ollama/ollama:latest
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: [ollama_models:/root/.ollama]
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
   jellyfin:
     <<: *common
     image: jellyfin/jellyfin:latest
@@ -75,3 +111,5 @@ services:
 volumes:
   jellyfin_config:
   jellyfin_cache:
+  vigia_data:
+  ollama_models:

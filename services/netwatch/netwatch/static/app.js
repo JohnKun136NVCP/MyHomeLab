@@ -1086,7 +1086,7 @@ const views = {
         <p class="muted">${esc(j.error || "")}</p><p class="muted small">Frigate corre en la PC Linux; revisa <span class="mono">cameras.frigate_url</span> y docs/camaras.md.</p></div>${probeCard}`;
     } else {
       view.innerHTML = `<div class="toolbar"><h2 class="grow">Cámaras</h2>
-        <a href="${esc(j.frigate_url)}" target="_blank"><button>Abrir Frigate ↗</button></a></div>
+        <a href="${esc(j.frigate_url)}" target="_blank"><button>Abrir Frigate ↗</button></a>${j.vigia_url ? ` <a href="${esc(j.vigia_url)}/" target="_blank"><button>👁 Vigía</button></a>` : ""}</div>
         <div class="cams">${j.cameras.map((c) => `<div class="card cam"><h3>📷 ${esc(c)}</h3>
           <img data-cam="${esc(c)}" alt="${esc(c)}">
           <div class="toolbar" style="margin:10px 0 0">

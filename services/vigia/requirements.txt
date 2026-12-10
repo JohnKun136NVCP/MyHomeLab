@@ -1,0 +1,4 @@
+starlette>=0.37
+uvicorn>=0.30
+PyYAML>=6.0
+Pillow>=10.0

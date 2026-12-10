@@ -210,11 +210,66 @@ class BotApp:
                 log.exception("scheduler")
             await asyncio.sleep(30)
 
+    def _home_now(self) -> bool | None:
+        """¿Hay alguien de la familia en casa? (celulares de presence.devices vistos hace poco)."""
+        pr = self.cfg.get("presence") or {}
+        want = [str(x).lower() for x in pr.get("devices") or []]
+        if not want:
+            return None
+        try:
+            devs = reports._netwatch("/api/devices").get("devices") or []
+        except Exception:  # noqa: BLE001
+            return None
+        recent = float(pr.get("recent_min", 20)) * 60
+        for d in devs:
+            ids = {str(d.get(k) or "").lower() for k in ("mac", "display_name", "name", "hostname", "ip")}
+            if ids & set(want) and (d.get("online") or time.time() - float(d.get("last_seen") or 0) < recent):
+                return True
+        return False
+
+    async def vigia_loop(self) -> None:
+        """Avisos del Vigía (en la PC) con foto, y le dice si hay alguien en casa."""
+        cam = self.cfg.get("cameras", {}) or {}
+        url = (cam.get("vigia_url") or "").rstrip("/")
+        tok = os.environ.get("VIGIA_TOKEN", "")
+        hdr = {"Authorization": f"Bearer {tok}"} if tok else {}
+        since, last_presence = time.time(), 0.0
+        while True:
+            await asyncio.sleep(10)
+            try:
+                if time.time() - last_presence > 120:
+                    last_presence = time.time()
+                    home = await asyncio.to_thread(self._home_now)
+                    await asyncio.to_thread(http_json, f"{url}/api/presence", "POST", {"home": home}, hdr)
+                r = await asyncio.to_thread(http_json, f"{url}/api/alerts?after={since}&limit=20", "GET", None, hdr)
+            except Exception as e:  # noqa: BLE001
+                log.debug("Vigía: %s", e)
+                continue
+            for a in reversed(r.get("alerts") or []):
+                since = max(since, a["ts"])
+                caption = (f"<b>{esc(a['title'])}</b> · {dt.datetime.fromtimestamp(a['ts']).strftime('%H:%M:%S')}"
+                           + (f"\n{esc(a['detail'])}" if a.get("detail") else "")
+                           + (f"\n🤖 <i>{esc(a['description'])}</i>" if a.get("description") else "")
+                           + f"\n<a href=\"{url}/\">Ver en el Vigía</a> (márcalo «sí era» o «falsa alarma»)")
+                silent = a.get("level") == "info"
+                try:
+                    if a.get("snapshot"):
+                        tmp = self.data / "vigia.jpg"
+                        req = urllib.request.Request(f"{url}/api/alerts/{a['id']}/snapshot.jpg", headers=hdr)
+                        with urllib.request.urlopen(req, timeout=15) as resp:
+                            tmp.write_bytes(resp.read())
+                        for chat in self.alert_chats():
+                            await asyncio.to_thread(self.tg.send_file, chat, tmp, "sendPhoto", "photo", caption)
+                    else:
+                        self.notify(caption, urgent=not silent)
+                except (OSError, TelegramError) as ex:
+                    log.warning("Aviso del Vigía: %s", ex)
+
     async def frigate_loop(self) -> None:
         """Avisa con foto cuando Frigate detecta personas/autos (sin MQTT)."""
         cam = self.cfg.get("cameras", {}) or {}
         url = (cam.get("frigate_url") or "").rstrip("/")
-        if not url:
+        if not url or cam.get("vigia_url"):          # con Vigía, los avisos los manda él
             return
         labels = set(cam.get("notify_labels") or ["person"])
         cooldown = int(cam.get("notify_cooldown", 300))
@@ -650,6 +705,8 @@ class BotApp:
                 tasks.append(asyncio.create_task(self.poll_loop()))
             tasks.append(asyncio.create_task(self.scheduler_loop()))
             tasks.append(asyncio.create_task(self.frigate_loop()))
+            if (self.cfg.get("cameras") or {}).get("vigia_url"):
+                tasks.append(asyncio.create_task(self.vigia_loop()))
             log.info("Bot listo (servidor %s, límite %s)", self.tg.api if self.tg.local else "oficial",
                      human_bytes(self.tg.limit))
             yield
