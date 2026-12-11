@@ -155,3 +155,25 @@ def test_reporte_respeta_mute(monkeypatch):
     reports.MUTED.clear(); reports.MUTED.add("vps")
     assert "vps" not in reports.nodes_block() and reports.vps_block() == ""
     reports.MUTED.clear()
+
+
+def test_router_con_firewall_vivo_por_arp_o_wifi(monkeypatch):
+    from netwatch import monitor as M, scanner
+    m = M.Monitor.__new__(M.Monitor)
+    m.networks = [{"name": "laboratorio", "cidr": "192.168.100.0/24", "interface": "wlan0"},
+                  {"name": "cuartos", "cidr": "192.168.2.0/24", "interface": "wlan0", "ssid": "fsociety_node_01"}]
+    m.iface = "wlan0"
+    m.reachable = lambda: {"laboratorio"}
+
+    class W:
+        aps = []
+        def scan(self, max_age=0):
+            return self.aps
+    m.wifi = W()
+    ap = {"name": "Cuartos Familiares", "network": "cuartos", "ip": "192.168.2.1", "wan_ip": "192.168.100.25"}
+    monkeypatch.setattr(scanner, "arp_alive", lambda ip, iface: ip == "192.168.100.25")
+    assert m.alive_other_way(ap, "192.168.100.25") == "arp"
+    monkeypatch.setattr(scanner, "arp_alive", lambda ip, iface: False)
+    assert m.alive_other_way(ap, "192.168.100.25") == ""
+    W.aps = [{"ssid": "fsociety_node_01"}]
+    assert m.alive_other_way(ap, "192.168.100.25") == "wifi"

@@ -1,6 +1,7 @@
 """Ciclo principal: escaneo, detección de anomalías, ACL, pings y avisos."""
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -364,15 +365,19 @@ class Monitor:
             if lat is None:                      # un ping perdido en Wi-Fi no es una caída
                 self.stop.wait(1)
                 lat = scanner.ping(ip)
+            how = "ping" if lat is not None else ""
             if lat is None and ip == i.get("wan_ip"):
                 # Muchos routers (Tenda incluidos) no contestan ping por su WAN: probar su página
                 lat = tcp_alive(ip, i.get("admin_url", ""))
+                how = "web" if lat is not None else ""
+            if not how:
+                how = self.alive_other_way(i, ip)
             old = self.infra_status.get(i["name"], {})
-            fails = 0 if lat is not None else old.get("fails", 0) + 1
+            fails = 0 if how else old.get("fails", 0) + 1
             # «caído» solo tras 2 rondas seguidas sin respuesta y por la misma ruta
             down = fails >= 2 and old.get("via") in (None, ip)
             self.infra_status[i["name"]] = {"up": not down, "latency": lat, "ip": i["ip"], "role": i["role"],
-                                            "via": ip, "fails": fails}
+                                            "via": ip, "fails": fails, "how": how}
             if down and old.get("up", True):
                 log.info("%s no responde (%s)", i["name"], ip)
         for t in self.cfg.get("infrastructure", {}).get("ping_targets", []) or []:
@@ -380,6 +385,22 @@ class Monitor:
             self.target_status[t["name"]] = {"up": lat is not None, "latency": lat, "host": t["host"]}
             if t.get("outage", t["name"] == "internet"):     # solo internet cuenta como «se fue el internet»
                 self.outages.update(t["name"], lat is not None)
+
+    def alive_other_way(self, i: dict, ip: str) -> str:
+        """Router con firewall que no contesta ping ni web: ¿contesta ARP o se oye su Wi-Fi?"""
+        for n in self.networks:
+            if n["name"] in self.reachable() and n.get("cidr") and scanner.in_network(ip, n["cidr"]):
+                with contextlib.suppress(Exception):
+                    if scanner.arp_alive(ip, n.get("interface", self.iface)):
+                        return "arp"
+                break
+        ssid = i.get("ssid") or next((n.get("ssid") for n in self.networks
+                                      if i.get("network") and n["name"] == i["network"]), "")
+        if ssid:
+            with contextlib.suppress(Exception):
+                if any(a.get("ssid") == ssid for a in self.wifi.scan(max_age=900)):
+                    return "wifi"
+        return ""
 
     # ------------------------------------------------- nombres de equipos
     def dns_servers(self, network: str) -> list[str]:

@@ -59,6 +59,9 @@ infrastructure:
       admin_url: http://192.168.2.1   # solo abre desde la red de oficinas
       model: Tenda
       location: Oficinas y cuartos
+      # Si su firewall no contesta ping ni web por la WAN, la Pi lo da por vivo si contesta
+      # ARP (cuando está en la misma red que su wan_ip) o si oye su Wi-Fi:
+      # ssid: fsociety_node_01
   # Nodos con node-exporter (los scrapea Prometheus)
   nodes:
     - name: raspberry
@@ -136,6 +139,8 @@ presence:
 # ./hl vps --mute lo llena con «vps». Las gráficas siguen igual.
 alerts:
   mute: []
+  flap_minutes: 10           # un «resuelto» espera esto: si vuelve a fallar antes, ni ✅ ni otro 🔴
+  repeat_hours: 12           # recordatorio de algo que sigue caído
 
 # Certificados y DNS de tus dominios: aviso si el certificado vence pronto o si cambia a
 # dónde apunta (posible secuestro de DNS). Sistema → «Certificados y DNS».

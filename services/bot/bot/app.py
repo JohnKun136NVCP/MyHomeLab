@@ -35,6 +35,9 @@ class BotApp:
     def __init__(self):
         self.cfg = load_config()
         self.data = data_dir()
+        self._am_firing: dict[str, float] = {}       # alertas avisadas → cuándo
+        self._am_pending: dict[str, object] = {}     # «resuelto» esperando por si vuelve a fallar
+        self._bg: set = set()
         self.allowed = allowed_ids()
         if not self.allowed:
             log.warning("TELEGRAM_ALLOWED_IDS está vacío: el bot no le responderá a nadie")
@@ -330,12 +333,55 @@ class BotApp:
         tok = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
         return bool(self.internal_token) and hmac.compare_digest(tok, self.internal_token)
 
+    def _alert_filter(self, alerts: list[dict], now: float | None = None) -> tuple[list[dict], list[dict]]:
+        """Quita el ruido de Alertmanager: (enviar ya, «resuelto» a esperar).
+
+        * Lo que ya avisé y sigue igual no se repite (solo un recordatorio cada alerts.repeat_hours).
+        * Un «resuelto» espera alerts.flap_minutes: si vuelve a fallar en ese rato (el VPS que
+          sube y baja) no llega ni el ✅ ni otro 🔴.
+        * Un «resuelto» de algo que nunca avisé no se manda."""
+        now = now or time.time()
+        acfg = self.cfg.get("alerts") or {}
+        repeat = float(acfg.get("repeat_hours", 12)) * 3600
+        send, hold = [], []
+        for a in alerts:
+            lab = a.get("labels") or {}
+            fp = a.get("fingerprint") or "|".join(f"{k}={v}" for k, v in sorted(lab.items()))
+            if a.get("status") == "resolved":
+                if fp in self._am_firing:
+                    hold.append({**a, "_fp": fp})
+                continue
+            if fp in self._am_pending:                  # volvió a fallar antes de darlo por resuelto
+                self._am_pending.pop(fp, None)
+                continue
+            if fp in self._am_firing and now - self._am_firing[fp] < repeat:
+                continue
+            self._am_firing[fp] = now
+            send.append(a)
+        return send, hold
+
+    async def _resolve_later(self, a: dict, wait: float) -> None:
+        fp = a["_fp"]
+        token = object()
+        self._am_pending[fp] = token
+        await asyncio.sleep(wait)
+        if self._am_pending.get(fp) is not token:       # volvió a fallar: silencio
+            return
+        self._am_pending.pop(fp, None)
+        self._am_firing.pop(fp, None)
+        await asyncio.to_thread(self.notify, formatting.alertmanager({"alerts": [a]}), False)
+
     async def http_alert(self, request: Request):
         """Webhook de Alertmanager (solo llega desde la red interna de Docker)."""
         payload = await request.json()
-        urgent = any((a.get("labels") or {}).get("severity") == "critical" and a.get("status") != "resolved"
-                     for a in payload.get("alerts", []))
-        await asyncio.to_thread(self.notify, formatting.alertmanager(payload), urgent)
+        send, hold = self._alert_filter(payload.get("alerts", []))
+        wait = float((self.cfg.get("alerts") or {}).get("flap_minutes", 10)) * 60
+        for a in hold:
+            self._bg.add(t := asyncio.create_task(self._resolve_later(a, wait)))
+            t.add_done_callback(self._bg.discard)
+        if send:
+            urgent = any((a.get("labels") or {}).get("severity") == "critical" for a in send)
+            await asyncio.to_thread(self.notify, formatting.alertmanager({**payload, "alerts": send}), urgent)
         return JSONResponse({"ok": True})
 
     async def http_notify(self, request: Request):

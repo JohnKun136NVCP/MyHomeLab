@@ -362,3 +362,18 @@ def test_presencia_para_el_vigia(bot, monkeypatch):
     assert bot._home_now() is False
     monkeypatch.setitem(bot.cfg, "presence", {})
     assert bot._home_now() is None
+
+
+def test_alertas_sin_ruido_del_vps(bot):
+    bot._am_firing.clear(); bot._am_pending.clear()
+    a = {"status": "firing", "fingerprint": "vps1", "labels": {"alertname": "NodoCaido", "instance": "vps"}}
+    r = {**a, "status": "resolved"}
+    assert len(bot._alert_filter([a], now=1000)[0]) == 1
+    assert bot._alert_filter([a], now=1400)[0] == []              # Alertmanager lo reenvía: no se repite
+    send, hold = bot._alert_filter([r], now=1500)
+    assert send == [] and len(hold) == 1                          # el ✅ espera
+    bot._am_pending["vps1"] = object()                            # (lo que hace _resolve_later)
+    assert bot._alert_filter([a], now=1600)[0] == []              # volvió a fallar: ni 🔴 ni ✅
+    assert "vps1" not in bot._am_pending
+    assert len(bot._alert_filter([a], now=1000 + 13 * 3600)[0]) == 1   # recordatorio
+    assert bot._alert_filter([{**r, "fingerprint": "nunca"}], now=1)[1] == []

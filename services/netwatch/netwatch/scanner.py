@@ -156,6 +156,17 @@ def neigh_mac(ip: str) -> str:
     return m.group(1) if m else ""
 
 
+def arp_alive(ip: str, iface: str) -> bool:
+    """¿Contesta ARP? Sirve con routers que bloquean ping y la web por su WAN: el firewall
+    no puede apagar ARP sin dejar de funcionar. Solo para IPs de una red donde está la Pi."""
+    if shutil.which("arp-scan"):
+        out = _run(["arp-scan", "-I", iface, "--plain", "--retry=3", "--timeout=500", ip], 20)
+        return any(h.ip == ip for h in parse_arp_scan(out))
+    if shutil.which("arping"):
+        return " from " in _run(["arping", "-c", "2", "-w", "3", "-I", iface, ip], 10).lower()
+    return False
+
+
 def ping(host: str, timeout: float = 1.5) -> float | None:
     """Latencia en segundos o None si no responde."""
     out = _run(["ping", "-c", "1", "-W", str(int(max(1, timeout))), host], int(timeout) + 3)
