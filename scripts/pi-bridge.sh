@@ -32,9 +32,10 @@ case "$ACTION" in
     nmcli con add type bridge-slave ifname "$UP" master br0 con-name bridge-br0-up
     nmcli con add type bridge-slave ifname "$DOWN" master br0 con-name bridge-br0-down
     # Las conexiones viejas de eth0/eth1 ya no se usan
-    for c in $(nmcli -t -f NAME,DEVICE con show | awk -F: -v a="$UP" -v b="$DOWN" '$2==a||$2==b{print $1}'); do
-      [[ "$c" == bridge-br0-* ]] || nmcli con modify "$c" connection.autoconnect no
-    done
+    # (los nombres traen espacios, p. ej. «Conexión cableada 1»: leer línea por línea)
+    while IFS= read -r c; do
+      [[ -n $c && $c != bridge-br0-* ]] && nmcli con modify "$c" connection.autoconnect no || true
+    done < <(nmcli -t -f NAME,DEVICE con show | awk -F: -v a="$UP" -v b="$DOWN" '$2==a||$2==b{print $1}')
     # Docker pone la cadena FORWARD de iptables en DROP y, con br_netfilter, eso también
     # aplica al tráfico que cruza br0: sin esta regla la casa se quedaría sin internet.
     cat > /etc/systemd/system/homelab-bridge-fw.service <<'UNIT'
@@ -63,9 +64,9 @@ UNIT
     ;;
   desactivar)
     nmcli con delete br0 bridge-br0-up bridge-br0-down 2>/dev/null || true
-    for c in $(nmcli -t -f NAME,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}'); do
-      nmcli con modify "$c" connection.autoconnect yes
-    done
+    while IFS= read -r c; do
+      [[ -n $c ]] && nmcli con modify "$c" connection.autoconnect yes || true
+    done < <(nmcli -t -f NAME,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}')
     nmcli con up "$(nmcli -t -f NAME,DEVICE con show | awk -F: -v a="$UP" '$2==a||$2==""{print $1; exit}')" || true
     systemctl disable --now homelab-bridge-fw.service 2>/dev/null || true
     rm -f /etc/systemd/system/homelab-bridge-fw.service
