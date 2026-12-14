@@ -28,7 +28,7 @@ case "$ACTION" in
     echo "==> Creando br0 con $UP + $DOWN (IP por DHCP del módem)"
     nmcli con delete br0 bridge-br0-up bridge-br0-down >/dev/null 2>&1 || true
     nmcli con add type bridge ifname br0 con-name br0 ipv4.method auto ipv6.method auto \
-          bridge.stp no bridge.forward-delay 0
+          bridge.stp yes bridge.forward-delay 4   # STP: si hay un cable que cierra un círculo, corta el bucle en vez de tumbar la red
     nmcli con add type bridge-slave ifname "$UP" master br0 con-name bridge-br0-up
     nmcli con add type bridge-slave ifname "$DOWN" master br0 con-name bridge-br0-down
     # Las conexiones viejas de eth0/eth1 ya no se usan
