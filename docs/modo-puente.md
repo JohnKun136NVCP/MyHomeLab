@@ -38,7 +38,7 @@ iptables en DROP y, sin esa regla, el tráfico del puente se bloquearía.
 ## Si algo sale mal
 - **Plan B inmediato:** conecta el cable del módem directo al switch/AP. La casa vuelve a
   tener internet sin la Pi.
-- `sudo ./scripts/pi-bridge.sh desactivar` deja la Pi como antes.
+- `sudo ./hl bridge-off` deja la Pi como antes en un paso (red, homelab.yml, .env, servicios) y prueba 1 minuto de dónde viene la intermitencia.
 - `sudo ./scripts/pi-bridge.sh estado` muestra el puente y la tabla `bridge homelab`.
 
 ## Cómo funciona por dentro

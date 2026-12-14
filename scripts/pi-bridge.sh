@@ -86,7 +86,10 @@ UNIT
     while IFS= read -r c; do
       [[ -n $c ]] && nmcli con modify "$c" connection.autoconnect yes || true
     done < <(nmcli -t -f NAME,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}')
-    nmcli con up "$(nmcli -t -f NAME,DEVICE con show | awk -F: -v a="$UP" '$2==a||$2==""{print $1; exit}')" || true
+    # Solo una conexión de CABLE (antes podía agarrar un perfil de Wi-Fi y mover wlan0)
+    c="$(nmcli -t -f NAME,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}' | while IFS= read -r n; do
+          d="$(nmcli -g connection.interface-name con show "$n" 2>/dev/null)"; [[ -z $d || $d == "$UP" ]] && { echo "$n"; break; }; done)"
+    [[ -n $c ]] && nmcli con up "$c" || nmcli con add type ethernet ifname "$UP" con-name "homelab-$UP" ipv4.method auto || true
     systemctl disable --now homelab-bridge-fw.service 2>/dev/null || true
     for ch in DOCKER-USER FORWARD; do        # las reglas ya cargadas también (no solo el servicio)
       while iptables -D "$ch" -m physdev --physdev-is-bridged -i br0 -o br0 -j ACCEPT 2>/dev/null; do :; done
@@ -94,7 +97,7 @@ UNIT
     done
     rm -f /etc/udev/rules.d/90-homelab-usb-eth.rules; udevadm control --reload-rules 2>/dev/null || true
     rm -f /etc/systemd/system/homelab-bridge-fw.service
-    echo "Puente eliminado. Pon bridge_mode: false en homelab.yml."
+    echo "Puente eliminado. Pon bridge_mode: false en homelab.yml (o usa sudo ./hl bridge-off, que hace todo)."
     ;;
   estado)
     ip -br link show type bridge || true
