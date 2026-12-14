@@ -41,6 +41,7 @@
 #    ./hl crowdsec [status|unban IP|remove]  bloquea IPs que atacan SSH o el panel (CrowdSec)
 #    ./hl bots [add|list|restart|logs|cli|remove]  tus otros bots de Telegram (ej. yt-telegrambot)
 #    ./hl migrate                pasa todo a la PC (desde cero o copiando de esta Pi)
+#    ./hl lite [on|off]          modo ligero: apaga lo pesado sin borrar nada
 #    ./hl clean [--plan]         deja la Pi limpia (quita todo lo del homelab)
 #    ./hl <otra cosa>            se pasa tal cual a «docker compose» (ps, exec, pull…)
 #  (Los nombres de antes en español —estado, actualizar, respaldo…— siguen funcionando.)
@@ -157,6 +158,7 @@ case "$cmd" in
   disks|discos) exec ./scripts/disks.sh "$@" ;;
   wazuh|siem) exec ./scripts/wazuh.sh "$@" ;;
   vigia|vigía) exec ./scripts/vigia.sh "$@" ;;
+  lite|ligero) exec ./scripts/lite.sh "$@" ;;
   mute|callar) HL_OP=mute exec ./scripts/mute.sh "$@" ;;
   unmute) HL_OP=unmute exec ./scripts/mute.sh "$@" ;;
   migrate|migrar) exec ./scripts/migrate.sh "$@" ;;
