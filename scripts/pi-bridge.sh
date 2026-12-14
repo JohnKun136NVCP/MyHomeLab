@@ -54,7 +54,13 @@ WantedBy=multi-user.target
 UNIT
     systemctl daemon-reload
     systemctl enable --now homelab-bridge-fw.service
-    nmcli con up br0
+    # Las conexiones viejas siguen dueñas de eth0/eth1 hasta que se levantan las del puente
+    nmcli con up bridge-br0-up || true
+    nmcli con up bridge-br0-down || true
+    nmcli con up br0 || true
+    sleep 5
+    ip -br link show br0
+    ip -br link show "$UP"; ip -br link show "$DOWN"
     echo
     echo "✅ Puente activo. Ahora:"
     echo "   1) config/homelab.yml → network.bridge_mode: true, interface: br0"
