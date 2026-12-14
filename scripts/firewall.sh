@@ -84,7 +84,9 @@ EOF
 fi
 
 # ¿Desde dónde estás conectado ahora? (para no dejarte fuera)
-MYIP="${SSH_CLIENT%% *}"; MYIP="${MYIP:-${SSH_CONNECTION%% *}}"
+# (con sudo no llegan SSH_CLIENT/SSH_CONNECTION: entonces se lee de `who -m`)
+MYIP="${SSH_CLIENT:-${SSH_CONNECTION:-}}"; MYIP="${MYIP%% *}"
+[[ -n "$MYIP" ]] || MYIP="$(who -m 2>/dev/null | sed -n 's/.*(\([0-9a-fA-F.:]*\)).*/\1/p' | head -1)"
 if [[ -n "$MYIP" ]] && ! printf '%s\n' "${SSH_ALLOW[@]}" | grep -qxF "$MYIP"; then
   echo "⚠ Estás conectado por SSH desde $MYIP, que NO está en firewall.ssh.allow."
   echo "  Si aplico esto se cortaría tu sesión. Agrégala o corre esto desde un equipo permitido."
