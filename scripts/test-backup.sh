@@ -82,9 +82,11 @@ for f in homelab/.env homelab/config/homelab.yml; do
   [[ -s "$T/$f" ]] && found+=("${f#homelab/}") || problems+=("falta $f")
 done
 grep -qE '^WEB_PASSWORD_HASH=.+' "$T/homelab/.env" 2>/dev/null || problems+=(".env sin contraseña del panel")
-# Las bases SQLite deben abrir y pasar su revisión de integridad
+# Las bases SQLite deben abrir y pasar su revisión de integridad. Ojo: no todo «.db» es SQLite
+# (AdGuard guarda sessions.db y stats.db en formato BoltDB): esas se saltan.
 while IFS= read -r db; do
   rel="${db#"$T"/}"
+  [[ "$(head -c 15 "$db" 2>/dev/null)" == "SQLite format 3" ]] || continue
   if python3 - "$db" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
