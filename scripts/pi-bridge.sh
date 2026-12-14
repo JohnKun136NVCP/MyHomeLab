@@ -37,6 +37,13 @@ case "$ACTION" in
     while IFS= read -r c; do
       [[ -n $c && $c != bridge-br0-* ]] && nmcli con modify "$c" connection.autoconnect no || true
     done < <(nmcli -t -f NAME,DEVICE con show | awk -F: -v a="$UP" -v b="$DOWN" '$2==a||$2==b{print $1}')
+    # Adaptadores USB baratos (p. ej. 35b5:3611 «NX7303/GIGA») arrancan como un CD de drivers
+    # para Windows; al reiniciar a veces se quedan así y eth1 desaparece. Expulsarlo los pasa a red.
+    cat > /etc/udev/rules.d/90-homelab-usb-eth.rules <<'RULE'
+ACTION=="add", SUBSYSTEM=="block", ATTRS{idVendor}=="35b5", ATTRS{idProduct}=="3611", RUN+="/usr/bin/eject /dev/%k"
+ACTION=="add", SUBSYSTEM=="block", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="8151", RUN+="/usr/bin/eject /dev/%k"
+RULE
+    udevadm control --reload-rules 2>/dev/null || true
     # Docker pone la cadena FORWARD de iptables en DROP y, con br_netfilter, eso también
     # aplica al tráfico que cruza br0: sin esta regla la casa se quedaría sin internet.
     cat > /etc/systemd/system/homelab-bridge-fw.service <<'UNIT'
@@ -81,6 +88,7 @@ UNIT
     done < <(nmcli -t -f NAME,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}')
     nmcli con up "$(nmcli -t -f NAME,DEVICE con show | awk -F: -v a="$UP" '$2==a||$2==""{print $1; exit}')" || true
     systemctl disable --now homelab-bridge-fw.service 2>/dev/null || true
+    rm -f /etc/udev/rules.d/90-homelab-usb-eth.rules; udevadm control --reload-rules 2>/dev/null || true
     rm -f /etc/systemd/system/homelab-bridge-fw.service
     echo "Puente eliminado. Pon bridge_mode: false en homelab.yml."
     ;;
