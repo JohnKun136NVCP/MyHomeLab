@@ -57,7 +57,7 @@ UNIT
     echo
     echo "✅ Puente activo. Ahora:"
     echo "   1) config/homelab.yml → network.bridge_mode: true, interface: br0"
-    echo "   2) .env → CAPTURE_INTERFACE=br0  (para Suricata)"
+    echo "   2) .env → CAPTURE_INTERFACES="br0 wlan0"  (para Suricata)"
     echo "   3) docker compose -f hosts/pi/docker-compose.yml --env-file .env up -d"
     echo "   La IP de la Pi pudo cambiar: revisa con 'ip -4 addr show br0' y ajusta HOMELAB_HOST."
     ;;

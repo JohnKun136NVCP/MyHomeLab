@@ -29,7 +29,7 @@ Con eso obtienes:
 1. Conecta: módem → `eth0` de la Pi, adaptador USB (`eth1`) → switch/AP.
 2. `sudo ./scripts/pi-bridge.sh activar eth0 eth1`
 3. En `config/homelab.yml`: `bridge_mode: true` y `interface: br0`.
-4. En `.env`: `CAPTURE_INTERFACE=br0` y revisa `HOMELAB_HOST` (`ip -4 addr show br0`).
+4. En `.env`: `CAPTURE_INTERFACES="br0 wlan0"` (sin wlan0 si no usas Wi-Fi) y revisa `HOMELAB_HOST` (`ip -4 addr show br0`).
 5. `docker compose -f hosts/pi/docker-compose.yml --env-file .env --profile ids up -d`
 
 El script también crea `homelab-bridge-fw.service`: Docker pone la cadena FORWARD de
