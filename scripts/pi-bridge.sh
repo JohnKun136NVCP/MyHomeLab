@@ -88,6 +88,10 @@ UNIT
     done < <(nmcli -t -f NAME,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}')
     nmcli con up "$(nmcli -t -f NAME,DEVICE con show | awk -F: -v a="$UP" '$2==a||$2==""{print $1; exit}')" || true
     systemctl disable --now homelab-bridge-fw.service 2>/dev/null || true
+    for ch in DOCKER-USER FORWARD; do        # las reglas ya cargadas también (no solo el servicio)
+      while iptables -D "$ch" -m physdev --physdev-is-bridged -i br0 -o br0 -j ACCEPT 2>/dev/null; do :; done
+      while iptables -D "$ch" -i br0 -o br0 -j ACCEPT 2>/dev/null; do :; done
+    done
     rm -f /etc/udev/rules.d/90-homelab-usb-eth.rules; udevadm control --reload-rules 2>/dev/null || true
     rm -f /etc/systemd/system/homelab-bridge-fw.service
     echo "Puente eliminado. Pon bridge_mode: false en homelab.yml."

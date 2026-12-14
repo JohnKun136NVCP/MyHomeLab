@@ -82,6 +82,11 @@ if ((HAVE_DOCKER)) && docker ps --format '{{.Names}}' | grep -q 'adguard'; then
   echo "  al quitarlo NADIE tendrá internet. Antes cambia el DNS del módem/Tenda a 1.1.1.1 o al de la PC nueva."
   ((YES)) || ask "¿Ya lo cambiaste (o no lo usan)?" || { echo "Cámbialo primero y vuelve a correr esto."; exit 1; }
 fi
+if ((BR)); then
+  echo "${Y}⚠ La Pi está en modo puente.${N} Al quitar br0 la casa se queda sin internet hasta que"
+  echo "  conectes el cable del módem DIRECTO al switch (y desconectes el que va a eth0 de la Pi)."
+  echo "  Hazlo justo después de que termine este script."
+fi
 if ((PLAN)); then
   echo "Con --plan no cambio nada. Opciones extra: --ssh --delete-data --remove-docker"; exit 0
 fi
@@ -198,6 +203,9 @@ fi
 
 echo
 echo "${G}${B}✅ Listo: la Raspberry quedó sin el homelab.${N}"
+((BR)) && echo "  ${Y}Ahora conecta el cable del módem directo al switch.${N}"
+grep -qE '^arm_freq=' /boot/firmware/config.txt 2>/dev/null && \
+  echo "  (Dejaste arm_freq en /boot/firmware/config.txt; si ya no lo quieres, bórralo y reinicia.)"
 echo "   Se quedaron (son tuyos o del sistema): nginx, el 8090, wg-hoshimy, telegram-bot-api, UFW activo,"
 echo "   y los paquetes wireguard-tools/nftables (tu túnel los usa)."
 ((DATA)) || echo "   Tus datos siguen en: .env, config/, ${BK:-} y $VW  (bórralos con --delete-data)."
