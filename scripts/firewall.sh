@@ -54,7 +54,13 @@ q = lambda v: " ".join(shlex.quote(str(i)) for i in v)
 print(f"LAN=({q(lan)})")
 print(f"SSH_ALLOW=({q(allow)})")
 print(f"SSH_NAMES=({q(names)})")
-print(f"SSH_IFACE={shlex.quote(str(ssh.get('interface') or ''))}")
+ifs = ssh.get("interface") or []
+ifs = [str(i).strip() for i in (ifs if isinstance(ifs, list) else str(ifs).split(",")) if str(i).strip()]
+net = cfg.get("network") or {}
+if net.get("bridge_mode") and any(i.startswith(("eth", "enx")) for i in ifs):
+    # En modo puente la IP de la Pi vive en br0: el SSH que llegaba por eth0 ahora entra por br0
+    ifs.append(str(net.get("bridge_interface") or "br0"))
+print(f"SSH_IFACES=({q(dict.fromkeys(ifs))})")
 print(f"EXTRA=({q(fw.get('extra') or [])})")
 PY
 )"
@@ -66,7 +72,7 @@ if ((${#SSH_ALLOW[@]} == 0)); then
 firewall:
   lan_networks: [192.168.1.0/24, 192.168.100.0/24]
   ssh:
-    interface: wlan0                 # solo por la red del laboratorio
+    interface: wlan0                 # solo por la red del laboratorio (o lista: [eth0, wlan0]; en modo puente eth0 también abre br0)
     allow:
       - {ip: 192.168.100.10, nombre: laptop}
       - {ip: 192.168.100.11, nombre: pc-lab}
@@ -92,8 +98,10 @@ plan default allow outgoing
 for sp in "${SSH_PORTS[@]}"; do
   for i in "${!SSH_ALLOW[@]}"; do
     ip="${SSH_ALLOW[$i]}"
-    if [[ -n "$SSH_IFACE" ]]; then
-      plan allow in on "$SSH_IFACE" from "$ip" to any port "$sp" proto tcp comment "SSH ${SSH_NAMES[$i]}"
+    if (( ${#SSH_IFACES[@]} )); then
+      for ifc in "${SSH_IFACES[@]}"; do
+        plan allow in on "$ifc" from "$ip" to any port "$sp" proto tcp comment "SSH ${SSH_NAMES[$i]}"
+      done
     else
       plan allow from "$ip" to any port "$sp" proto tcp comment "SSH ${SSH_NAMES[$i]}"
     fi
