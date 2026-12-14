@@ -15,6 +15,7 @@
 #    sudo ./scripts/pi-bridge.sh activar eth0 eth1
 #    sudo ./scripts/pi-bridge.sh desactivar
 #    sudo ./scripts/pi-bridge.sh estado
+#    sudo ./scripts/pi-bridge.sh diagnostico | reparar
 # ======================================================================
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib/flags.sh"; hl_flags "$@"; set -- "${HL_ARGS[@]}"   # opciones en inglés (acepta las de antes en español)
@@ -40,20 +41,25 @@ case "$ACTION" in
     # aplica al tráfico que cruza br0: sin esta regla la casa se quedaría sin internet.
     cat > /etc/systemd/system/homelab-bridge-fw.service <<'UNIT'
 [Unit]
-Description=MyHomeLab: deja pasar el trafico del puente br0 aunque Docker este activo
-After=docker.service network-online.target
+Description=MyHomeLab: deja pasar el trafico del puente br0 aunque Docker/UFW esten activos
+After=docker.service ufw.service network-online.target
 Wants=network-online.target
+# Se vuelve a aplicar cada vez que Docker arranca o se reinicia (rehace sus cadenas)
+PartOf=docker.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'iptables -N DOCKER-USER 2>/dev/null; iptables -C DOCKER-USER -i br0 -o br0 -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -i br0 -o br0 -j ACCEPT'
+ExecStart=/bin/sh -c 'iptables -N DOCKER-USER 2>/dev/null; \
+  iptables -C DOCKER-USER -m physdev --physdev-is-bridged -i br0 -o br0 -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -m physdev --physdev-is-bridged -i br0 -o br0 -j ACCEPT; \
+  iptables -C FORWARD -m physdev --physdev-is-bridged -i br0 -o br0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -m physdev --physdev-is-bridged -i br0 -o br0 -j ACCEPT'
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target docker.service
 UNIT
     systemctl daemon-reload
-    systemctl enable --now homelab-bridge-fw.service
+    systemctl enable homelab-bridge-fw.service
+    systemctl restart homelab-bridge-fw.service
     # Las conexiones viejas siguen dueñas de eth0/eth1 hasta que se levantan las del puente
     nmcli con up bridge-br0-up || true
     nmcli con up bridge-br0-down || true
@@ -84,5 +90,22 @@ UNIT
     ip -4 -br addr show br0 2>/dev/null || echo "br0 no existe (modo pasivo)"
     nft list table bridge homelab 2>/dev/null | head -20 || true
     ;;
-  *) echo "Uso: sudo $0 activar|desactivar|estado [eth_al_modem] [eth_a_los_AP]"; exit 1 ;;
+  diagnostico|diagnose)
+    echo "== Puente";            ip -br link show br0; bridge link 2>/dev/null | grep -E "eth|enx" || true
+    echo "== IP y rutas";        ip -4 -br addr show br0; ip route | grep default
+    echo "== Regla del puente";  systemctl is-active homelab-bridge-fw.service || true
+    iptables -S DOCKER-USER 2>/dev/null | grep br0 || echo "  ✘ falta la regla en DOCKER-USER"
+    iptables -S FORWARD 2>/dev/null | grep -E "^-P|br0" || true
+    echo "== MAC bloqueadas por netwatch"; nft list set bridge homelab blocked 2>/dev/null | grep -A2 elements || echo "  (ninguna)"
+    echo "== Internet desde la Pi"
+    ping -c2 -W2 1.1.1.1 >/dev/null && echo "  ✔ 1.1.1.1" || echo "  ✘ sin salida por IP"
+    getent hosts google.com >/dev/null && echo "  ✔ DNS" || echo "  ✘ DNS no resuelve"
+    echo "== Corriente";         vcgencmd get_throttled 2>/dev/null || true
+    ;;
+  reparar|repair)
+    systemctl daemon-reload; systemctl restart homelab-bridge-fw.service
+    nmcli con up br0 >/dev/null 2>&1 || true
+    "$0" diagnostico
+    ;;
+  *) echo "Uso: sudo $0 activar|desactivar|estado|diagnostico|reparar [eth_al_modem] [eth_a_los_AP]"; exit 1 ;;
 esac
