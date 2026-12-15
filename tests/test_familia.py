@@ -349,3 +349,65 @@ def test_amenazas_y_senuelos_web(lab):
     assert hits == 1
     from netwatch import auth
     assert not auth.allowed("registros", "POST", "/api/canaries")
+
+
+def test_consola_solo_admin_y_lista_fija(lab, monkeypatch):
+    from netwatch import settings as st, console
+    run = lab["tmp"] / "run"
+    run.mkdir(parents=True, exist_ok=True)
+    for f in ("apply-request", "apply-result.json"):     # lo que dejaron otras pruebas
+        (run / f).unlink(missing_ok=True)
+    monkeypatch.setattr(st, "RUN_DIR", run)
+    def login2(user, pw):                 # otra IP: el límite de intentos es por IP
+        code, h, _ = req(lab["nw"], "POST", "/auth/login", urlencode({"user": user, "password": pw}),
+                         {"Content-Type": "application/x-www-form-urlencoded", "X-Forwarded-For": "192.168.1.41"})
+        assert code == 303
+        return {"Cookie": h["set-cookie"].split(";")[0], "Content-Type": "application/json", "Host": "pi.casa:8443"}
+    lab["db"].x("INSERT OR IGNORE INTO users (username, hash, role, created) VALUES ('tia', 'H:tiapass1', 'familia', 0)")
+    admin, mama = login2("admin", "adminpw1"), login2("tia", "tiapass1")
+    run_ = lambda h, line: req(lab["nw"], "POST", "/api/console", json.dumps({"line": line}), h)
+    # Familia (y cualquier no admin) no entra, aunque mande la petición directo
+    assert run_(mama, "status")[0] == 403
+    assert req(lab["nw"], "GET", "/api/console", headers={k: v for k, v in admin.items() if k != "Cookie"})[0] == 403
+    # Otra página no puede usar tu sesión (Origin distinto)
+    assert run_({**admin, "Origin": "https://malo.com"}, "help")[0] == 403
+    c, _, b = run_(admin, "help")
+    assert c == 200 and "nmap" in json.loads(b)["output"]
+    for bad in ("ls /", "ping 8.8.8.8; reboot", "ping $(id)", "nmap 8.8.8.8", "nmap 10.0.0.0/8", "ip link set eth0 down"):
+        out = json.loads(run_(admin, bad)[2])
+        assert out["code"] == 2 and out["output"].startswith("✘"), bad
+    out = json.loads(run_(admin, "show devices")[2])
+    assert out["code"] == 0 and "equipo(s)" in out["output"]
+    # Lo de root se le pide a homelab-apply.sh (que vuelve a validar)
+    r = json.loads(run_(admin, "lite on --keep immich")[2])
+    assert r["kind"] == "root"
+    act = json.loads((run / "apply-request").read_text())["action"]
+    import base64
+    assert json.loads(base64.urlsafe_b64decode(act.split(":", 1)[1])) == ["lite", "on", "--keep", "immich"]
+    # Ocupada: no pisa la tarea que está en curso
+    assert run_(admin, "status")[0] == 409
+    (run / "apply-result.json").write_text(json.dumps({"ts": r["ts"] + 1, "code": 0, "action": act, "log": ["ok listo"]}))
+    (run / "apply-request").unlink()
+    res = json.loads(req(lab["nw"], "GET", f"/api/console/result?ts={r['ts']}", headers=admin)[2])
+    assert res["done"] and "ok listo" in res["output"]
+    # Queda en la bitácora quién corrió qué
+    assert any(e["kind"] == "consola" and "admin: lite on" in e["title"] for e in lab["db"].events(limit=50))
+    from netwatch import auth
+    assert not auth.allowed("registros", "POST", "/api/console")
+    assert console.local_argv(["nmap", "192.168.1.0/24"], [])[-1] == "192.168.1.0/24"
+
+
+def test_consola_lado_root_valida_de_nuevo():
+    import base64, subprocess, sys as _s
+    root = Path(__file__).resolve().parents[1]
+    _s.path.insert(0, str(root / "scripts" / "lib"))
+    import console_root as cr
+    assert cr.build(["bridge", "diagnose"]) == ["./scripts/pi-bridge.sh", "diagnostico"]
+    assert cr.build(["mute", "Cuartos", "Familiares"])[-1] == "Cuartos Familiares"
+    for bad in (["rm", "-rf", "/"], ["crowdsec", "unban", "1.2.3.4;reboot"], ["lite", "on", "--keep", "a;b"],
+                ["update", "--force"], ["bot", "restart", "../x"]):
+        with pytest.raises(cr.Bad):
+            cr.build(bad)
+    enc = base64.urlsafe_b64encode(json.dumps(["rm", "-rf", "/"]).encode()).decode()
+    p = subprocess.run([_s.executable, str(root / "scripts/lib/console_root.py"), enc], capture_output=True, text=True)
+    assert p.returncode == 2 and "desconocido" in p.stdout

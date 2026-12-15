@@ -36,6 +36,8 @@ start=$(date +%s)
 (
   echo "== $(date '+%F %T') ${action}: servicios=${services} recrear=${force:-ninguno}"
   case "$action" in
+    console:*)                         # panel → Consola (lista fija en scripts/lib/console_root.py)
+      python3 scripts/lib/console_root.py "${action#console:}"; exit $? ;;
     revisar)
       ./scripts/check.sh; exit 0 ;;
     probar-respaldo)                   # Sistema → simulacro de restauración
@@ -102,11 +104,13 @@ start=$(date +%s)
   exit $rc
 ) > "$LOG" 2>&1
 rc=$?
-python3 - "$rc" "$LOG" "$OUT" <<'PY'
-import json, sys, time
-rc, log, out = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
-json.dump({"ts": time.time(), "ok": rc == 0, "code": rc, "log": lines[-80:]}, open(out, "w"))
+python3 - "$rc" "$LOG" "$OUT" "$action" <<'PY'
+import json, re, sys, time
+rc, log, out, action = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", open(log, encoding="utf-8", errors="replace").read())
+lines = text.splitlines()
+keep = 600 if action.startswith("console:") else 80
+json.dump({"ts": time.time(), "ok": rc == 0, "code": rc, "action": action, "log": lines[-keep:]}, open(out, "w"))
 PY
 rm -f "$REQ"
 exit $rc

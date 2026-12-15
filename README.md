@@ -64,6 +64,7 @@ flowchart LR
 | Reparto entre máquinas | `./hl roles`: la Pi y tus PCs/laptops con roles (core, media, photos, home, lab, dns_backup), con Ansible | [reparto](docs/redistribucion.md) |
 | Herramientas para la casa | `./hl home enable …`: Home Assistant, Paperless, Navidrome, Mealie (recetas y súper), Jellyseerr (pedir películas), Syncthing, DNS de respaldo | [casa](docs/casa.md) |
 | Tus otros bots | `sudo ./hl bots add yt ~/yt-telegrambot`: panel → Bots (estado, reinicio, logs, usuarios, premium, pagos con Stars) | [bot](docs/bot.md#tus-otros-bots-panel--bots) |
+| Consola (CLI) | Panel → Consola: `status`, `logs SVC`, `restart SVC`, `lite on`, `bridge diagnose`, `ping`, `dig`, `nmap` a tu red… Lista fija de comandos (no es un bash), solo admin, queda en Eventos quién corrió qué | [seguridad](docs/seguridad.md#consola-del-panel) |
 | Recordatorios de la casa | Bot: `/recordar mañana 9:00 pagar la luz`, `cada mes 5 …`, `cada año 15/03 …` | [casa](docs/casa.md) |
 | Routers nuevos y Wi-Fi | Red → Wi-Fi: quién reparte IPs y su CIDR, routers/AP nuevos, gemelo malvado, canal óptimo, ⚡ DNS | [redes múltiples](docs/redes-multiples.md) |
 | Internet y estado | Caídas del internet (CSV y reporte mensual), página `/estado` para la familia, QR de invitados | [casa](docs/casa.md) |

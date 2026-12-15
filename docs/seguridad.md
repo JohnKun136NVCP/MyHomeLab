@@ -265,3 +265,18 @@ Junta los registros de tus equipos, vigila la integridad de archivos, revisa la 
 contra CIS y busca vulnerabilidades en sus programas. Tablero en `https://IP:9443`. Pide 4
 núcleos y 8 GB: lo ideal es la PC del homelab. En la Pi 4 de 8 GB arranca con `--force`, pero
 va justa con todo lo demás.
+
+## Consola del panel
+
+Panel → **Consola** es un CLI como el de un FortiGate: escribes `help` y ves la lista. No es un bash:
+
+- Solo existen los comandos de la lista. Nada de `;`, `|`, `>`, `$( )` ni rutas: se rechaza antes de correr.
+- Los de red (`ping`, `traceroute`, `dig`, `ip`, `nmap`, `arp-scan`) corren dentro de netwatch. `nmap` solo
+  acepta tus redes privadas y de /22 para abajo.
+- Los del homelab (`status`, `logs`, `restart`, `lite`, `bridge`, `backup`…) los corre la Pi como root por
+  `homelab-apply.sh`, que **vuelve a revisar** cada comando con su propia lista
+  (`scripts/lib/console_root.py`). Aunque alguien tomara el panel, no podría pedir otra cosa.
+- Solo cuentas **admin**, con sesión (la red interna de Docker no basta) y desde la misma página
+  (otra web no puede usar tu sesión). Cada comando queda en **Eventos** con el usuario que lo corrió.
+
+Para todo lo demás sigue estando el SSH (solo con llave y desde tus equipos del laboratorio).

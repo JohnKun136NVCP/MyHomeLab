@@ -21,7 +21,7 @@ from homelab_common import http_json, prom_query, prom_range
 
 import ipaddress
 
-from . import acl, auth, camprobe, kuma, respaldos, metrics, scanner, settings as st, vpn
+from . import acl, auth, camprobe, console, kuma, respaldos, metrics, scanner, settings as st, vpn
 from .inbound import service_name
 from .classify import ICONS, TYPES
 from .monitor import Monitor
@@ -1288,6 +1288,52 @@ def build_app(mon: Monitor) -> Starlette:
     def _bot(request: Request):
         return mon.bots.get(request.path_params["name"])
 
+    # --------------------------------------------------------------- consola (lista fija, nunca bash)
+    def _console_admin(request: Request) -> dict | None:
+        ses = auth.from_request(request)          # siempre con sesión: aquí no vale la red interna
+        if not ses or ses.get("role") != "admin":
+            return None
+        origin = request.headers.get("origin")
+        if origin and origin.split("://", 1)[-1] != request.headers.get("host", ""):
+            return None
+        return ses
+
+    def _ifaces() -> list[str]:
+        out = [n.get("interface") for n in mon.networks if n.get("interface")]
+        if (cfg.get("network") or {}).get("bridge_mode"):
+            out.append((cfg.get("network") or {}).get("bridge_interface", "br0"))
+        return sorted(set(out))
+
+    async def console_cmds(request: Request):
+        if not _console_admin(request):
+            return JSONResponse({"error": "Solo administradores"}, 403)
+        return JSONResponse({"commands": console.commands(), "ifaces": _ifaces(), "help": console.help_text(),
+                             "root_ready": st.apply_status().get("installed", False)})
+
+    async def console_run(request: Request):
+        ses = _console_admin(request)
+        if not ses:
+            return JSONResponse({"error": "Solo administradores"}, 403)
+        line = str((await request.json()).get("line") or "")
+        try:
+            argv = console.parse(line)
+            if argv and argv[0].lower() in console.ROOT and st.apply_status().get("pending"):
+                return JSONResponse({"error": "La Pi está terminando otra tarea; intenta en un momento"}, 409)
+            r = await console.execute(line, ses["user"], db, mon, st.request_apply, _ifaces())
+        except console.ConsoleError as e:
+            return JSONResponse({"kind": "local", "code": 2, "output": f"✘ {e}"})
+        except RuntimeError as e:                 # falta el servicio de aplicar
+            return JSONResponse({"kind": "local", "code": 2, "output": f"✘ {e}"})
+        return JSONResponse(r)
+
+    async def console_result(request: Request):
+        if not _console_admin(request):
+            return JSONResponse({"error": "Solo administradores"}, 403)
+        ts = float(request.query_params.get("ts", 0))
+        s = st.apply_status()
+        done = not s.get("pending") and s.get("ts", 0) >= ts and str(s.get("action", "")).startswith("console:")
+        return JSONResponse({"done": done, "code": s.get("code"), "output": "\n".join(s.get("log") or []) if done else ""})
+
     async def bots_get(_):
         status = mon.bots.status()
         if time.time() - status.get("ts", 0) > 60 and mon.bots.all():
@@ -1671,6 +1717,8 @@ def build_app(mon: Monitor) -> Starlette:
         Route("/api/canaries", canary_list), Route("/api/canaries", canary_new, methods=["POST"]),
         Route("/api/canaries/{tok}", canary_del, methods=["DELETE"]),
         Route("/api/canaries/{tok}/file", canary_download), Route("/c/{tok}", canary_trip),
+        Route("/api/console", console_cmds), Route("/api/console", console_run, methods=["POST"]),
+        Route("/api/console/result", console_result),
         Route("/api/bots", bots_get), Route("/api/bots/{name}/do/{act}", bot_action, methods=["POST"]),
         Route("/api/bots/{name}/logs", bot_logs), Route("/api/bots/{name}/users", bot_users),
         Route("/api/bots/{name}/users/{uid:int}", bot_user_change, methods=["POST"]),

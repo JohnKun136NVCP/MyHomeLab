@@ -296,3 +296,20 @@ label.check input { width: 18px; height: 18px; }
 /* Bots: números pequeños en fila */
 .stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
 .stat b { font-size: 1.15rem; }
+
+/* Consola (CLI del homelab) */
+.con-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; height: calc(100vh - 130px); min-height: 360px; }
+.con-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.con-card .banner { margin: 10px 14px 0; }
+.con-out { flex: 1; margin: 0; padding: 12px 14px; overflow: auto; background: #07090d; color: #d6dbe6;
+  font: 12.5px/1.45 ui-monospace, "JetBrains Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+.con-out .con-cmd { color: var(--accent); }
+.con-out .con-dim { color: var(--muted); }
+.con-out .con-err { color: #ff8a8a; }
+.con-line { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #07090d; border-top: 1px solid var(--line); }
+.con-prompt { color: var(--ok); font: 600 12.5px ui-monospace, Menlo, monospace; white-space: nowrap; }
+.con-line input { flex: 1; background: transparent; border: 0; color: var(--text); font: 12.5px ui-monospace, Menlo, monospace; padding: 4px 0; }
+.con-line input:focus { outline: none; }
+.con-card:focus-within { box-shadow: 0 0 0 1px var(--accent); }
+kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px; }
+@media (max-width: 700px) { .con-card { height: calc(100vh - 110px); } }

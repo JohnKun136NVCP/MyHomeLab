@@ -1321,6 +1321,78 @@ const views = {
     });
   },
 
+  async consola() {
+    const info = await api("/api/console");
+    view.innerHTML = `
+      <div class="card con-card">
+        <div class="con-head"><b>CLI del homelab</b>
+          <span class="muted small">Lista fija de comandos, no es un bash · <kbd>Tab</kbd> completa · <kbd>↑</kbd> historial · escribe <code>help</code></span></div>
+        ${info.root_ready ? "" : `<div class="banner">Falta el servicio de aplicar en la Pi: los comandos del homelab (status, logs, lite…) no correrán. Instálalo con <code>sudo ./scripts/install-apply-service.sh</code>.</div>`}
+        <pre id="con-out" class="con-out" tabindex="-1" aria-live="polite"></pre>
+        <form id="con-form" class="con-line" autocomplete="off">
+          <label for="con-in" class="con-prompt">homelab #</label>
+          <input id="con-in" spellcheck="false" autocapitalize="off" aria-label="Comando" maxlength="300">
+        </form>
+      </div>`;
+    const out = $("#con-out"), inp = $("#con-in");
+    const write = (t, cls = "") => {
+      const s = document.createElement("span"); if (cls) s.className = cls;
+      s.textContent = t.endsWith("\n") ? t : t + "\n"; out.append(s); out.scrollTop = out.scrollHeight;
+    };
+    let hist = []; try { hist = JSON.parse(localStorage.getItem("hl-console-hist") || "[]"); } catch { hist = []; }
+    let hi = hist.length, busy = false;
+    const save = () => { try { localStorage.setItem("hl-console-hist", JSON.stringify(hist.slice(-100))); } catch { /* sin almacenamiento */ } };
+    write("MyHomeLab CLI · " + (ME?.user || "") + "  —  escribe help para ver los comandos", "con-dim");
+    out.onclick = () => inp.focus();
+    inp.focus();
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") { e.preventDefault(); if (hi > 0) inp.value = hist[--hi]; }
+      else if (e.key === "ArrowDown") { e.preventDefault(); hi = Math.min(hist.length, hi + 1); inp.value = hist[hi] || ""; }
+      else if (e.key === "l" && e.ctrlKey) { e.preventDefault(); out.textContent = ""; }
+      else if (e.key === "Tab") {
+        e.preventDefault();
+        const w = inp.value.trimStart();
+        if (w.includes(" ")) return;
+        const m = info.commands.filter((c) => c.startsWith(w));
+        if (m.length === 1) inp.value = m[0] + " ";
+        else if (m.length > 1) {
+          let p = m[0]; for (const c of m) while (!c.startsWith(p)) p = p.slice(0, -1);
+          if (p.length > w.length) inp.value = p; else write(m.join("   "), "con-dim");
+        }
+      }
+    });
+    $("#con-form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      const line = inp.value.trim(); inp.value = "";
+      write("homelab # " + line, "con-cmd");
+      if (!line) return;
+      if (hist[hist.length - 1] !== line) { hist.push(line); save(); }
+      hi = hist.length;
+      if (line === "clear" || line === "cls") { out.textContent = ""; return; }
+      busy = true; inp.disabled = true;
+      try {
+        const r = await api("/api/console", { method: "POST", body: JSON.stringify({ line }) });
+        if (r.kind === "root") {
+          const wait = document.createElement("span"); wait.className = "con-dim"; wait.textContent = "⏳ corriendo en la Pi…\n"; out.append(wait);
+          const t0 = Date.now();
+          for (;;) {
+            await new Promise((ok) => setTimeout(ok, 1500));
+            const s = await api(`/api/console/result?ts=${r.ts}`);
+            if (s.done) { wait.remove(); write(s.output || "(sin salida)", s.code ? "con-err" : ""); break; }
+            if (Date.now() - t0 > 16 * 60000) { wait.textContent = "✘ La Pi no respondió a tiempo.\n"; break; }
+            wait.textContent = `⏳ corriendo en la Pi… ${Math.round((Date.now() - t0) / 1000)} s\n`;
+          }
+        } else {
+          write(r.output || "", r.code ? "con-err" : "");
+        }
+      } catch (err) {
+        write("✘ " + err.message, "con-err");
+      } finally {
+        busy = false; inp.disabled = false; inp.focus();
+      }
+    };
+  },
   async bots() {
     const j = await api("/api/bots");
     const tab = globalThis.HL_BOT || {};
@@ -1828,8 +1900,8 @@ const TITLES = { inicio: "Inicio", resumen: "Resumen", dispositivos: "Dispositiv
   accesos: "Accesos", eventos: "Eventos", acl: "ACL", vpn: "VPN", sistema: "Sistema", cuentas: "Cuentas",
   ajustes: "Ajustes", cuenta: "Mi cuenta", respaldos: "Mis respaldos", inventario: "Inventario", wifi: "Wi-Fi",
   parental: "Control parental", bots: "Bots", contrasenas: "Contraseñas",
-  internet: "Internet", bitacora: "Bitácora de equipos", captura: "Captura de tráfico", invitados: "Wi-Fi de invitados", amenazas: "Amenazas y señuelos" };
-const ADMIN_ONLY = ["acl", "vpn", "sistema", "cuentas", "ajustes", "parental", "bots", "contrasenas", "captura"];
+  internet: "Internet", bitacora: "Bitácora de equipos", captura: "Captura de tráfico", invitados: "Wi-Fi de invitados", amenazas: "Amenazas y señuelos", consola: "Consola" };
+const ADMIN_ONLY = ["acl", "vpn", "sistema", "cuentas", "ajustes", "parental", "bots", "contrasenas", "captura", "consola"];
 const LOGS_ONLY = ["resumen", "dispositivos", "trafico", "conexiones", "ap", "mapa", "eventos", "inventario", "wifi", "internet", "bitacora", "invitados", "amenazas"];
 const setNav = (open) => {
   document.body.classList.toggle("nav-open", open);
